@@ -387,7 +387,7 @@ function viewWelcome() {
   return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>برنامه‌ی تمرین از طرف مربی</p></div>
   <div class="card fade" style="text-align:center;line-height:2;font-size:13.5px;color:#C9CBD0;margin-bottom:12px">برای شروع، روی <b style="color:var(--or)">لینکی که مربی‌ات فرستاده</b> بزن.<br>اگر اپ از صفحه‌ی اصلی گوشی باز شده، پیام مربی را کپی کن و دکمه‌ی زیر را بزن.</div>
   <button class="bigin" data-a="receive"><span class="ic">${I.inbox}</span><span><b>دریافت برنامه از مربی</b><span>پیام مربی را کپی کن و اینجا بزن</span></span></button>
-  <button class="lnk" style="display:block;margin:34px auto 0;color:var(--dim);font-weight:500" data-a="pickRole" data-r="coach">ورود مربی</button>`;
+`;
 }
 const UNLOCK = 'amiri-unlock';
 function unlocked() { try { return sessionStorage.getItem(UNLOCK) === S.coach.pin; } catch (e) { return !!window._unl; } }
@@ -780,8 +780,14 @@ function showCode(text, r, title) {
 }
 
 /* ---------- boot ---------- */
+function coachEntry() {
+  return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>ورود مربی</p></div>
+  <div class="field"><label>اسم شما</label><input class="inp" id="nm" placeholder="مثلاً امیررضا علیزاده"></div><button class="btn b-or wide" style="margin-top:14px" data-a="startRole" data-r="coach">${I.coach}شروع</button>`;
+}
 async function fromHash() {
-  const hs = decodeURIComponent(location.hash || ''); if (!/AMIRI-/.test(hs)) return;
+  const hs = decodeURIComponent(location.hash || '');
+  if (/^#coach$/i.test(hs)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} if (!S.role) $('#app').innerHTML = coachEntry(); else if (S.role === 'trainee') toast('این گوشی برای شاگرد تنظیم شده'); return; }
+  if (!/AMIRI-/.test(hs)) return;
   try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
   await handleCode(hs);
 }
