@@ -181,6 +181,17 @@ textarea.inp{resize:vertical;min-height:60px;line-height:1.8;font-size:13.5px}
 body.tr .app{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 body.tr .app img{-webkit-user-drag:none;pointer-events:none}
 body.tr .inp{-webkit-user-select:text;user-select:text}
+.chat{display:flex;flex-direction:column;gap:8px;padding-bottom:90px}
+.bub{max-width:80%;padding:9px 12px;border-radius:16px;font-size:14px;line-height:1.8;white-space:pre-wrap;word-break:break-word}
+.bub.me{align-self:flex-start;background:var(--or);color:#0E1420;border-bottom-right-radius:5px}
+.bub.them{align-self:flex-end;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:5px}
+.bub img{display:block;max-width:100%;border-radius:11px;margin:2px 0 4px}
+.bub .tm{display:block;font-size:10px;opacity:.6;margin-top:2px}
+.composer{position:fixed;bottom:0;left:0;right:0;padding:10px 14px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:flex;gap:8px;align-items:flex-end;max-width:520px;margin:0 auto}
+.composer textarea{flex:1;min-height:44px;max-height:120px;resize:none}
+.badge{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--red);color:#fff;font-size:11px;font-weight:800;margin-right:5px}
+.cred{background:var(--card2);border-radius:14px;padding:12px;font-size:15px;line-height:2.1;direction:ltr;text-align:left;font-family:ui-monospace,monospace;user-select:all;-webkit-user-select:all}
+.err{color:var(--red);font-size:12.5px;margin-top:8px;text-align:center}
 </style>
 </head>
 <body>
@@ -264,19 +275,16 @@ const LIB = [
   ['rev_crunch', 'Reverse crunch'], ['crunch_machine', 'Crunch machine'], ['cat_cow', 'Cat cow']
 ];
 function keysOf(ex) { if (ex.keys && ex.keys.length) return ex.keys.map(k => ({ key: k })); return movesFor(ex.name); }
-/* ---------- coach photos (IndexedDB, cached in PH) ---------- */
+/* ---------- coach photos (server) ---------- */
 const PH = {};
-const idb = (() => { let p; return () => p || (p = new Promise((res, rej) => { try { const r = indexedDB.open('amiri-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); } catch (e) { rej(e); } })); })();
-async function phPut(id, data) { PH[id] = data; try { const db = await idb(); await new Promise((res, rej) => { const tx = db.transaction('p', 'readwrite'); tx.objectStore('p').put(data, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); } catch (e) {} }
-async function phLoadAll() { try { const db = await idb(); await new Promise(res => { const tx = db.transaction('p'); const st = tx.objectStore('p'); const rq = st.openCursor(); rq.onsuccess = () => { const c = rq.result; if (c) { PH[c.key] = c.value; c.continue(); } else res(); }; rq.onerror = res; }); } catch (e) {} }
-function shrink(file, max = 520, q = 0.62) {
+function shrink(file, max = 900, q = 0.72) {
   return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image();
-    im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); res(c.toDataURL('image/jpeg', q)); };
+    im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error('img')), 'image/jpeg', q); };
     im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u; });
 }
 function pickFile(accept, capture) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (capture) i.capture = capture; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res(i.files[0] || null); i.remove(); }; i.click(); }); }
 function thumbOf(ex) {
-  if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="miss">عکس هنوز<br>نرسیده</span>`;
+  if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="miss">بدون<br>عکس</span>`;
   if (ex.photo) return `<img src="${esc(ex.photo)}" alt="">`;
   const k = keysOf(ex)[0]; if (!k) return I.dumb;
   if (VIDEOS[k.key]) return `<video src="${VIDEOS[k.key]}" muted playsinline preload="metadata"></video>`;
@@ -285,7 +293,7 @@ function thumbOf(ex) {
 }
 function mediaOf(ex) {
   let h = '';
-  if (ex.pid) { h += PH[ex.pid] ? `<div class="media" style="aspect-ratio:auto"><img src="${PH[ex.pid]}" alt="" style="position:static;height:auto;max-height:60vh;object-fit:contain;background:#000"></div>` : `<div class="notes">عکس این حرکت هنوز به گوشیت نرسیده. از مربی بخواه «ارسال عکس‌ها» را بزند، بعد فایلش را با «دریافت از مربی» باز کن.</div>`; return h; }
+  if (ex.pid) { h += PH[ex.pid] ? `<div class="media" style="aspect-ratio:auto"><img src="${PH[ex.pid]}" alt="" style="position:static;height:auto;max-height:60vh;object-fit:contain;background:#000"></div>` : ''; return h; }
   if (ex.photo) h += `<div class="media"><img src="${esc(ex.photo)}" alt=""></div>`;
   const ks = keysOf(ex);
   ks.forEach((m, i) => {
@@ -297,49 +305,120 @@ function mediaOf(ex) {
   return h;
 }
 
-/* ---------- storage ---------- */
-const KEY = 'amiri-v1';
-let S = load();
-function load() { try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) return d; } catch (e) {} return { role: null }; }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); return true; } catch (e) { toast('حافظه‌ی گوشی پر است'); return false; } }
-
-/* ---------- share codes ---------- */
-async function pack(type, obj) {
-  const json = JSON.stringify(obj);
-  try {
-    const cs = new CompressionStream('deflate-raw');
-    const buf = await new Response(new Blob([json]).stream().pipeThrough(cs)).arrayBuffer();
-    let bin = ''; new Uint8Array(buf).forEach(b => bin += String.fromCharCode(b));
-    return 'AMIRI-' + type + 'Z-' + btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  } catch (e) {
-    return 'AMIRI-' + type + 'J-' + btoa(unescape(encodeURIComponent(json))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+/* ---------- server API ---------- */
+const API = /(^|\.)liara\.run$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? '' : 'https://amirgym.liara.run';
+const APP_URL = API || (location.origin + location.pathname.replace(/index\.html$/, ''));
+const TK = 'amiri-auth';
+let TOKEN = '';
+try { TOKEN = localStorage.getItem(TK) || ''; } catch (e) {}
+function setToken(t) { TOKEN = t || ''; try { t ? localStorage.setItem(TK, t) : localStorage.removeItem(TK); } catch (e) {} }
+const ERR = {
+  'Failed to authenticate.': 'نام کاربری یا رمز درست نیست.',
+  'Failed to create record.': 'ذخیره نشد.',
+  'Failed to update record.': 'ذخیره نشد.',
+};
+async function api(method, path, body) {
+  const opt = { method, headers: {} };
+  if (TOKEN) opt.headers.Authorization = TOKEN;
+  if (body instanceof FormData) opt.body = body;
+  else if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  let r;
+  try { r = await fetch(API + path, opt); } catch (e) { const er = new Error('اتصال به سرور برقرار نشد. اینترنت را چک کن.'); er.net = true; throw er; }
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) {
+    if (r.status === 401 && TOKEN && !/auth-with-password/.test(path)) { setToken(''); }
+    const d = j && j.data ? Object.values(j.data)[0] : null;
+    let msg = ERR[j.message] || j.message || 'خطا (' + r.status + ')';
+    if (d && d.code === 'validation_not_unique') msg = 'این نام کاربری قبلاً استفاده شده.';
+    else if (d && /password/i.test(JSON.stringify(j.data))) msg = 'رمز باید حداقل ۸ حرف باشد.';
+    const er = new Error(msg); er.status = r.status; throw er;
   }
+  return j;
 }
-async function unpack(text) {
-  const m = String(text || '').match(/AMIRI-([PRBF])([ZJ])-([A-Za-z0-9_\-]+)/);
-  if (!m) throw new Error('bad');
-  const b64 = m[3].replace(/-/g, '+').replace(/_/g, '/');
-  const bin = atob(b64 + '==='.slice((b64.length + 3) % 4));
-  let json;
-  if (m[2] === 'Z') {
-    const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
-    const ds = new DecompressionStream('deflate-raw');
-    json = await new Response(new Blob([bytes]).stream().pipeThrough(ds)).text();
-  } else json = decodeURIComponent(escape(bin));
-  return { type: m[1], data: JSON.parse(json) };
+const q = o => '?' + Object.entries(o).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+async function all(col, filter, sort) {
+  let page = 1, out = [];
+  while (true) {
+    const j = await api('GET', `/api/collections/${col}/records` + q({ page, perPage: 500, ...(filter ? { filter } : {}), ...(sort ? { sort } : {}) }));
+    out = out.concat(j.items || []); if (page >= (j.totalPages || 1)) break; page++;
+  }
+  return out;
 }
-const APP_URL = /^https?:/.test(location.protocol) ? location.origin + location.pathname.replace(/index\.html$/, '') : 'https://amirigym.github.io/';
-const linkFor = code => APP_URL + '#' + code;
-async function hashPw(p) { p = en(String(p || '')).trim(); try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('amiri:' + p)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return 'p:' + p; } }
-async function shareFile(file, text, title) {
-  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], text, title }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
-  try { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); return 'downloaded'; } catch (e) {}
-  return 'fail';
+const fileUrl = (r, f, thumb) => `${API}/api/files/${r.collectionId}/${r.id}/${encodeURIComponent(f)}${thumb ? '?thumb=' + thumb : ''}`;
+const pbq = s => String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+function genPass() { const c = 'abcdefghjkmnpqrstuvwxyz23456789'; let s = ''; const a = new Uint32Array(8); crypto.getRandomValues(a); a.forEach(x => s += c[x % c.length]); return s; }
+function genUser(name) { const n = Math.floor(1000 + Math.random() * 9000); return 'u' + n + String(Date.now() % 100).padStart(2, '0'); }
+
+/* ---------- app data (from server) ---------- */
+let ME = null;            // logged-in user record
+const D = { trainees: [], templates: [], photos: [], unread: {}, coach: null, program: null, progId: null, logs: [] };
+const logOf = r => ({ id: r.id, ex: r.ex, n: r.n, d: r.d, s: r.s || [], ed: r.ed, ...(() => { const t = topOf(r.s || []); return { w: t.w, r: t.r }; })() });
+function setPhotos(list) { D.photos = list; list.forEach(p => PH[p.id] = fileUrl(p, p.image)); }
+
+async function loadCoach() {
+  const [ts, progs, logs, tpls, photos, unread] = await Promise.all([
+    all('users', 'role = "trainee"', '-created'),
+    all('programs'),
+    all('logs', `d >= "${daysAgo(180)}"`, 'd'),
+    all('templates', '', 'created'),
+    all('photos', '', 'created'),
+    all('messages', `to = "${ME.id}" && read = false`),
+  ]);
+  D.trainees = ts.map(u => { const p = progs.find(x => x.trainee === u.id); return { id: u.id, name: u.name, username: u.username, phone: u.phone, goal: u.goal, created: u.created, program: p ? p.data : null, progId: p ? p.id : null, progAt: p ? p.updated : null, logs: logs.filter(l => l.trainee === u.id).map(logOf) }; });
+  D.templates = tpls.map(t => ({ ...(t.data || { days: [] }), id: t.id, title: t.title || (t.data && t.data.title) || 'برنامه' }));
+  setPhotos(photos);
+  D.unread = {}; unread.forEach(m => D.unread[m.from] = (D.unread[m.from] || 0) + 1);
 }
-async function shareText(text, title) {
-  try { if (navigator.share) { await navigator.share({ title, text }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
-  try { await navigator.clipboard.writeText(text); return 'copied'; } catch (e) {}
-  return 'manual';
+async function loadTrainee() {
+  const [coach, progs, logs, photos, unread] = await Promise.all([
+    ME.coach ? api('GET', `/api/collections/users/records/${ME.coach}`).catch(() => null) : null,
+    all('programs', `trainee = "${ME.id}"`),
+    all('logs', `trainee = "${ME.id}" && d >= "${daysAgo(365)}"`, 'd'),
+    all('photos', '', 'created'),
+    all('messages', `to = "${ME.id}" && read = false`),
+  ]);
+  D.coach = coach; D.program = progs[0] ? progs[0].data : null; D.progId = progs[0] ? progs[0].id : null;
+  D.logs = logs.map(logOf); setPhotos(photos);
+  D.unread = {}; unread.forEach(m => D.unread[m.from] = (D.unread[m.from] || 0) + 1);
+}
+
+/* ---------- realtime (chat, logs, program) ---------- */
+let RT = null;
+function startRealtime() {
+  try { if (RT) RT.close(); } catch (e) {}
+  if (!window.EventSource) return;
+  RT = new EventSource(API + '/api/realtime');
+  RT.addEventListener('PB_CONNECT', async ev => {
+    try { const id = JSON.parse(ev.data).clientId; const subs = ME.role === 'coach' ? ['messages', 'logs'] : ['messages', 'programs', 'logs'];
+      await fetch(API + '/api/realtime', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: TOKEN }, body: JSON.stringify({ clientId: id, subscriptions: subs }) }); } catch (e) {}
+  });
+  RT.addEventListener('messages', ev => { try { onMessage(JSON.parse(ev.data)); } catch (e) {} });
+  RT.addEventListener('logs', ev => { try { onLog(JSON.parse(ev.data)); } catch (e) {} });
+  RT.addEventListener('programs', ev => { try { const d = JSON.parse(ev.data); if (ME.role === 'trainee' && d.record.trainee === ME.id) { if (d.action === 'delete') { D.program = null; D.progId = null; } else { const changed = JSON.stringify(D.program) !== JSON.stringify(d.record.data); D.program = d.record.data; D.progId = d.record.id; if (changed) toast('مربی برنامه‌ات را به‌روز کرد 💪'); } if (!sheetKind) render(); } } catch (e) {} });
+}
+function onLog(d) {
+  const r = d.record;
+  if (ME.role === 'coach') {
+    const t = D.trainees.find(x => x.id === r.trainee); if (!t) return;
+    t.logs = t.logs.filter(l => l.id !== r.id); if (d.action !== 'delete') t.logs.push(logOf(r));
+  } else {
+    if (r.trainee !== ME.id) return; D.logs = D.logs.filter(l => l.id !== r.id); if (d.action !== 'delete') D.logs.push(logOf(r));
+  }
+  if (!sheetKind) render();
+}
+function onMessage(d) {
+  const m = d.record; if (d.action !== 'create') return;
+  const peer = m.from === ME.id ? m.to : m.from;
+  if (V.view === 'chat' && V.peer === peer) {
+    if (!CHAT.some(x => x.id === m.id)) CHAT.push(m);
+    if (m.to === ME.id) api('PATCH', `/api/collections/messages/records/${m.id}`, { read: true }).catch(() => {});
+    renderChat(true);
+  } else if (m.to === ME.id) {
+    D.unread[m.from] = (D.unread[m.from] || 0) + 1;
+    const who = ME.role === 'coach' ? (D.trainees.find(t => t.id === m.from) || {}).name : 'مربی';
+    toast('پیام جدید از ' + (who || 'شاگرد') + ' 💬');
+    if (!sheetKind) render();
+  }
 }
 
 /* ---------- ui primitives ---------- */
@@ -347,15 +426,17 @@ let sheetKind = null;
 function openSheet(html, kind) { sheetKind = kind; $('#si').innerHTML = html; $('#scrim').classList.add('on'); $('#sheet').classList.add('on'); $('#sheet').scrollTop = 0; }
 function closeSheet() { sheetKind = null; $('#scrim').classList.remove('on'); $('#sheet').classList.remove('on'); }
 $('#scrim').onclick = () => { if (sheetKind !== 'editor') closeSheet(); };
-function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2300); }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('on'), 2600); }
 function ask(text, yes = 'حذف', danger = true) {
   return new Promise(r => { $('#dlgT').textContent = text; const y = $('#dlgY'); y.textContent = yes; y.className = 'btn ' + (danger ? 'b-red' : 'b-or'); $('#dlg').classList.add('on');
     y.onclick = () => { $('#dlg').classList.remove('on'); r(true); }; $('#dlgN').onclick = () => { $('#dlg').classList.remove('on'); r(false); }; });
 }
+async function busy(btn, fn) { if (btn) { if (btn._busy) return; btn._busy = 1; btn.style.opacity = .55; } try { return await fn(); } catch (e) { toast(e.message || 'خطا'); } finally { if (btn) { btn._busy = 0; btn.style.opacity = ''; } } }
 const head = (title, sub, extra = '') => `<div class="top"><div class="brand"><img src="${LOGO}" alt=""><div style="min-width:0"><h1>${title}</h1><p>${sub}</p></div></div><div style="display:flex;gap:8px">${extra}</div></div>`;
+const badge = n => n ? `<span class="badge">${fa(n)}</span>` : '';
 
 /* ---------- state for views ---------- */
-const V = { view: 'home', tid: null, ttab: 'prog', day: 0 };
+const V = { view: 'home', tid: null, ttab: 'prog', day: 0, peer: null, boot: 'loading' };
 function go(view, extra = {}) { Object.assign(V, { view }, extra); render(); window.scrollTo(0, 0); }
 
 /* ---------- logs helpers ---------- */
@@ -366,16 +447,18 @@ function weekDone(program, logs) {
 function lastDay(logs) { return (logs || []).reduce((m, l) => l.d > m ? l.d : m, '') || null; }
 function setsOf(l) { return l.s && l.s.length ? l.s : ((l.w || l.r) ? [{ w: l.w, r: l.r }] : []); }
 function setsTxt(l) { const s = setsOf(l); return s.length ? s.map(x => ltr((x.w || '–') + '×' + (x.r || '–'))).join('<span style="opacity:.35"> · </span>') : 'انجام شد ✓'; }
-function lastFor(logs, exId) { const l = (logs || []).filter(x => x.ex === exId).sort((a, b) => a.d < b.d ? -1 : 1); return l; }
+function lastFor(logs, exId) { return (logs || []).filter(x => x.ex === exId).sort((a, b) => a.d < b.d ? -1 : 1); }
 
 /* ---------- RENDER ---------- */
 function render() {
   const app = $('#app');
-  document.body.classList.toggle('tr', S.role === 'trainee');
-  if (!S.role) return app.innerHTML = viewWelcome();
-  if (S.role === 'coach') {
-    if (!S.coach.pin) return app.innerHTML = viewSetPin();
-    if (!unlocked()) return app.innerHTML = viewLock();
+  document.body.classList.toggle('tr', !!ME && ME.role === 'trainee');
+  if (V.boot === 'loading') return app.innerHTML = `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>در حال بارگذاری…</p></div>`;
+  if (V.boot === 'offline') return app.innerHTML = `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>اتصال به سرور برقرار نشد.</p></div><button class="btn b-or wide" data-a="retry">دوباره امتحان کن</button>`;
+  if (V.boot === 'setup') return app.innerHTML = viewSetup();
+  if (!ME) return app.innerHTML = viewLogin();
+  if (V.view === 'chat') { app.innerHTML = viewChat(); renderChat(false); return; }
+  if (ME.role === 'coach') {
     if (V.view === 'trainee') return app.innerHTML = viewTrainee();
     if (V.view === 'templates') return app.innerHTML = viewTemplates();
     return app.innerHTML = viewCoachHome();
@@ -383,86 +466,76 @@ function render() {
   app.innerHTML = viewMe();
 }
 
-function viewWelcome() {
+function viewLogin() {
   return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>برنامه‌ی تمرین از طرف مربی</p></div>
-  <div class="card fade" style="text-align:center;line-height:2;font-size:13.5px;color:#C9CBD0;margin-bottom:12px">برای شروع، روی <b style="color:var(--or)">لینکی که مربی‌ات فرستاده</b> بزن.<br>اگر اپ از صفحه‌ی اصلی گوشی باز شده، پیام مربی را کپی کن و دکمه‌ی زیر را بزن.</div>
-  <button class="bigin" data-a="receive"><span class="ic">${I.inbox}</span><span><b>دریافت برنامه از مربی</b><span>پیام مربی را کپی کن و اینجا بزن</span></span></button>
-`;
+  <div class="card fade"><div class="field"><label>نام کاربری</label><input class="inp" id="lgU" dir="ltr" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></div>
+  <div class="field" style="margin-top:10px"><label>رمز</label><input class="inp" id="lgP" dir="ltr" type="password" autocomplete="current-password"></div>
+  <button class="btn b-or wide" style="margin-top:14px" data-a="login">${I.lock}ورود</button><div class="err" id="lgE"></div></div>
+  <p class="note" style="text-align:center;margin-top:16px">اگر شاگردی، نام کاربری و رمز را از مربی‌ات بگیر.<br>اگر مربی لینک ورود فرستاده، فقط روی لینک بزن.</p>`;
 }
-const UNLOCK = 'amiri-unlock';
-function unlocked() { try { return sessionStorage.getItem(UNLOCK) === S.coach.pin; } catch (e) { return !!window._unl; } }
-function setUnlocked() { try { sessionStorage.setItem(UNLOCK, S.coach.pin); } catch (e) { window._unl = 1; } }
-function viewLock() {
-  return `<div class="pin fade"><img src="${LOGO}" alt=""><h2>پنل مربی</h2><p>رمز مربی را وارد کن</p>
-    <input class="inp" id="pinIn" type="password" inputmode="numeric" autocomplete="current-password" maxlength="12">
-    <button class="btn b-or" style="margin-top:14px;min-width:220px" data-a="unlock">${I.lock}ورود</button>
-    <button class="lnk" style="margin-top:26px;color:var(--dim);font-weight:500" data-a="forgotPin">رمز را فراموش کرده‌ام</button></div>`;
-}
-function viewSetPin() {
-  return `<div class="pin fade"><img src="${LOGO}" alt=""><h2>یک رمز برای پنل مربی بگذار</h2><p>بدون این رمز هیچ‌کس وارد بخش مربی نمی‌شود.<br>حداقل ۴ رقم.</p>
-    <input class="inp" id="pinNew" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" placeholder="رمز">
-    <input class="inp" id="pinNew2" type="password" inputmode="numeric" autocomplete="new-password" maxlength="12" placeholder="تکرار رمز" style="margin-top:8px">
-    <button class="btn b-or" style="margin-top:14px;min-width:220px" data-a="setPin">${I.lock}ذخیره‌ی رمز</button></div>`;
+function viewSetup() {
+  return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>ساخت حساب مربی (فقط یک بار)</p></div>
+  <div class="card fade"><div class="field"><label>اسم شما</label><input class="inp" id="suN" placeholder="مثلاً امیررضا علیزاده"></div>
+  <div class="field" style="margin-top:10px"><label>نام کاربری (انگلیسی)</label><input class="inp" id="suU" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="amir"></div>
+  <div class="field" style="margin-top:10px"><label>رمز (حداقل ۸ حرف)</label><input class="inp" id="suP" dir="ltr" type="password" autocomplete="new-password"></div>
+  <div class="field" style="margin-top:10px"><label>تکرار رمز</label><input class="inp" id="suP2" dir="ltr" type="password" autocomplete="new-password"></div>
+  <button class="btn b-or wide" style="margin-top:14px" data-a="setup">${I.coach}ساخت حساب مربی</button><div class="err" id="suE"></div></div>`;
 }
 
 /* ---- coach ---- */
 function viewCoachHome() {
-  const C = S.coach; const ts = C.trainees.slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  const ts = D.trainees;
   const active = ts.filter(t => weekDone(t.program, t.logs).n > 0).length;
   const withP = ts.filter(t => t.program && t.program.days.length);
   const avg = withP.length ? Math.round(withP.reduce((s, t) => { const w = weekDone(t.program, t.logs); return s + Math.min(1, w.n / w.total); }, 0) / withP.length * 100) : 0;
-  let h = head(`سلام، ${esc(C.name || 'مربی')}`, 'پنل مربی', `<button class="ib" data-a="settings">${I.set}</button>`);
-  h += `<div class="stats fade"><div class="stat"><b>${fa(ts.length)}</b><span>شاگرد</span></div><div class="stat"><b>${fa(active)}</b><span>فعال این هفته</span></div><div class="stat"><b class="o">${fa(avg)}٪</b><span>انجام برنامه</span></div></div>`;
-  h += `<button class="bigin" data-a="receive"><span class="ic">${I.inbox}</span><span><b>دریافت تمرین شاگرد</b><span>پیام «پایان تمرین» شاگرد را کپی کن و اینجا بزن</span></span></button>`;
+  const unreadAll = Object.values(D.unread).reduce((a, b) => a + b, 0);
+  let h = head(`سلام، ${esc(ME.name || 'مربی')}`, 'پنل مربی', `<button class="ib" data-a="settings">${I.set}</button>`);
+  h += `<div class="stats fade"><div class="stat"><b>${fa(ts.length)}</b><span>شاگرد</span></div><div class="stat"><b>${fa(active)}</b><span>فعال این هفته</span></div><div class="stat"><b class="o">${fa(unreadAll)}</b><span>پیام خوانده‌نشده</span></div></div>`;
   h += `<div class="sec"><h3>شاگردها</h3><a data-a="templates">برنامه‌های آماده</a></div>`;
-  if (!ts.length) h += `<div class="empty fade"><h3>اولین شاگردت را اضافه کن</h3><p>برای هر شاگرد برنامه‌ی جدا بنویس یا از برنامه‌های آماده انتخاب کن و لینکش را با تلگرام یا واتساپ برایش بفرست.</p><button class="btn b-or" data-a="newTrainee">${I.plus}شاگرد جدید</button></div>`;
+  if (!ts.length) h += `<div class="empty fade"><h3>اولین شاگردت را اضافه کن</h3><p>برای هر شاگرد یک حساب می‌سازی؛ اپ یک لینک ورود می‌دهد که یک بار برایش می‌فرستی. بعد از آن برنامه، تمرین‌ها و پیام‌ها همه داخل اپ است.</p><button class="btn b-or" data-a="newTrainee">${I.plus}شاگرد جدید</button></div>`;
   else {
     h += `<div class="tgrid">${ts.map(t => { const w = weekDone(t.program, t.logs); const on = w.n > 0; const last = lastDay(t.logs);
-      return `<button class="tcard fade" data-a="openT" data-id="${t.id}"><span class="av ${on ? 'on' : ''}">${esc(initials(t.name))}</span><div class="nm">${esc(t.name)}</div>
+      return `<button class="tcard fade" data-a="openT" data-id="${t.id}"><span class="av ${on ? 'on' : ''}">${esc(initials(t.name))}</span><div class="nm">${esc(t.name)}${badge(D.unread[t.id])}</div>
         <div class="meta">${t.program ? esc(t.program.title) : 'هنوز برنامه ندارد'}</div>
-        <div class="meta">${last ? 'آخرین تمرین: <b>' + faDate(last) + '</b>' : 'هنوز تمرینی نرسیده'}</div>
+        <div class="meta">${last ? 'آخرین تمرین: <b>' + faDate(last) + '</b>' : 'هنوز تمرینی ثبت نکرده'}</div>
         <div class="bar"><i class="${on ? '' : 'g'}" style="width:${w.total ? Math.min(100, Math.round(w.n / w.total * 100)) : 0}%"></i></div><div class="meta">${fa(w.n)} از ${fa(w.total)} روز در این هفته</div></button>`; }).join('')}</div>`;
     h += `<button class="btn b-or wide" style="margin-top:12px" data-a="newTrainee">${I.plus}شاگرد جدید</button>`;
   }
   return h;
 }
-function curT() { return S.coach.trainees.find(t => t.id === V.tid); }
+function curT() { return D.trainees.find(t => t.id === V.tid); }
 function viewTrainee() {
   const t = curT(); if (!t) { V.view = 'home'; return viewCoachHome(); }
-  let h = `<div class="top"><button class="ib" data-a="home">${I.back}</button><div class="grow"><h1 style="font-size:18px;font-weight:900;margin:0">${esc(t.name)}</h1><div class="sub">${t.goal ? esc(t.goal) : (t.phone ? fa(esc(t.phone)) : 'شاگرد')}</div></div><button class="ib" data-a="editT">${I.edit}</button></div>`;
+  let h = `<div class="top"><button class="ib" data-a="home">${I.back}</button><div class="grow"><h1 style="font-size:18px;font-weight:900;margin:0">${esc(t.name)}</h1><div class="sub">${t.goal ? esc(t.goal) : (t.phone ? fa(esc(t.phone)) : 'شاگرد')}</div></div><button class="ib" data-a="chat" data-peer="${t.id}" style="position:relative">💬${D.unread[t.id] ? `<span class="badge" style="position:absolute;top:-6px;left:-6px;margin:0">${fa(D.unread[t.id])}</span>` : ''}</button><button class="ib" data-a="editT">${I.edit}</button></div>`;
   h += `<div class="tabs"><button class="tab ${V.ttab === 'prog' ? 'on' : ''}" data-a="ttab" data-t="prog">برنامه</button><button class="tab ${V.ttab === 'logs' ? 'on' : ''}" data-a="ttab" data-t="logs">تمرین‌های ثبت‌شده</button><button class="tab ${V.ttab === 'prog2' ? 'on' : ''}" data-a="ttab" data-t="prog2">پیشرفت</button></div>`;
   if (V.ttab === 'prog') {
     if (!t.program) {
-      h += `<div class="empty"><h3>برنامه‌ای ندارد</h3><p>از برنامه‌های آماده انتخاب کن یا یک برنامه‌ی تازه بنویس.</p><div style="display:flex;gap:8px;justify-content:center"><button class="btn b-or" data-a="assignTpl">انتخاب برنامه‌ی آماده</button><button class="btn b-gh" data-a="newProg">برنامه‌ی خالی</button></div></div>`;
+      h += `<div class="empty"><h3>برنامه‌ای ندارد</h3><p>از برنامه‌های آماده انتخاب کن یا یک برنامه‌ی تازه بنویس. به محض ذخیره، برنامه در اپ شاگرد دیده می‌شود.</p><div style="display:flex;gap:8px;justify-content:center"><button class="btn b-or" data-a="assignTpl">انتخاب برنامه‌ی آماده</button><button class="btn b-gh" data-a="newProg">برنامه‌ی خالی</button></div></div>`;
     } else {
       const p = t.program; if (V.day >= p.days.length) V.day = 0;
-      h += `<div class="card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div class="grow"><div class="nm">${esc(p.title)}</div><div class="sub">${fa(p.days.length)} روز · ${fa(p.days.reduce((n, d) => n + d.exercises.length, 0))} حرکت${t.sentAt ? ' · ارسال: ' + faDate(t.sentAt) : ' · هنوز ارسال نشده'}</div></div><button class="btn b-gh" data-a="editProg">${I.edit}ویرایش</button></div>`;
+      h += `<div class="card" style="margin-bottom:12px;display:flex;align-items:center;gap:10px"><div class="grow"><div class="nm">${esc(p.title)}</div><div class="sub">${fa(p.days.length)} روز · ${fa(p.days.reduce((n, d) => n + d.exercises.length, 0))} حرکت · در اپ شاگرد ✓</div></div><button class="btn b-gh" data-a="editProg">${I.edit}ویرایش</button></div>`;
       h += dayTabs(p) + exList(p.days[V.day], t.logs, false);
-      const pids = progPids(p);
-      h += `<button class="btn b-or wide" style="margin-top:14px" data-a="sendProg">${I.send}ارسال لینک برنامه برای ${esc(t.name)}</button>`;
-      if (pids.length) { const nw = pids.filter(x => !(t.sentPids || []).includes(x)).length; h += `<button class="btn b-gh wide" style="margin-top:8px" data-a="sendPhotos">${I.cam}ارسال عکس‌های حرکت‌ها${nw ? ' (' + fa(nw) + ' عکس جدید)' : ''}</button>`; }
       h += `<div style="display:flex;justify-content:center;gap:18px;margin-top:14px"><button class="lnk" style="color:var(--muted)" data-a="assignTpl">عوض کردن با برنامه‌ی آماده</button><button class="lnk" style="color:var(--muted)" data-a="saveAsTpl">ذخیره به‌عنوان برنامه‌ی آماده</button></div>`;
     }
   } else if (V.ttab === 'logs') {
     const L = (t.logs || []).slice().sort((a, b) => a.d < b.d ? 1 : -1);
-    if (!L.length) h += `<div class="empty"><h3>هنوز تمرینی نرسیده</h3><p>شاگرد آخر هر تمرین دکمه‌ی «پایان تمرین» را می‌زند و یک لینک برایت می‌فرستد. روی لینک بزن، یا پیامش را کپی کن و «دریافت تمرین شاگرد» را بزن.</p><button class="btn b-or" data-a="receive">${I.inbox}دریافت تمرین شاگرد</button></div>`;
+    if (!L.length) h += `<div class="empty"><h3>هنوز تمرینی ثبت نشده</h3><p>هر وقت شاگرد در اپ خودش تمرین را ثبت کند، اینجا دیده می‌شود.</p></div>`;
     else {
       const byDay = {}; L.forEach(l => (byDay[l.d] = byDay[l.d] || []).push(l));
       h += `<p class="note" style="margin:0 0 10px">برای اصلاح وزنه یا تعداد، روی هر حرکت بزن.</p>`;
-      h += Object.keys(byDay).sort().reverse().map(d => `<div class="card" style="margin-bottom:9px"><div class="nm" style="margin-bottom:6px">${faDate(d)}</div>${byDay[d].map(l => `<button class="hr" style="width:100%;text-align:right;gap:10px" data-a="editLog" data-ex="${esc(l.ex)}" data-d="${l.d}"><span style="flex:1;min-width:0">${esc(l.n)}${l.ed ? ' <span style="color:var(--dim);font-size:10.5px">(اصلاح مربی)</span>' : ''}</span><span>${setsTxt(l)}</span></button>`).join('')}</div>`).join('');
-      h += `<button class="btn b-gh wide" style="margin-top:6px" data-a="receive">${I.inbox}دریافت تمرین جدید</button>`;
+      h += Object.keys(byDay).sort().reverse().map(d => `<div class="card" style="margin-bottom:9px"><div class="nm" style="margin-bottom:6px">${faDate(d)}</div>${byDay[d].map(l => `<button class="hr" style="width:100%;text-align:right;gap:10px" data-a="editLog" data-id="${l.id}"><span style="flex:1;min-width:0">${esc(l.n)}${l.ed ? ' <span style="color:var(--dim);font-size:10.5px">(اصلاح مربی)</span>' : ''}</span><span>${setsTxt(l)}</span></button>`).join('')}</div>`).join('');
     }
   } else {
     const L = t.logs || []; const by = {}; L.forEach(l => { if (+l.w > 0) (by[l.n] = by[l.n] || []).push(l); });
     const names = Object.keys(by);
-    if (!names.length) h += `<div class="empty"><h3>هنوز داده‌ای نیست</h3><p>بعد از رسیدن گزارش‌ها، پیشرفت وزنه‌ی هر حرکت اینجا دیده می‌شود.</p></div>`;
+    if (!names.length) h += `<div class="empty"><h3>هنوز داده‌ای نیست</h3><p>بعد از ثبت تمرین‌ها، پیشرفت وزنه‌ی هر حرکت اینجا دیده می‌شود.</p></div>`;
     else h += `<div class="list">${names.map(n => { const a = by[n].sort((x, y) => x.d < y.d ? -1 : 1); const f = a[0], l = a[a.length - 1]; const up = (+l.w) - (+f.w);
       return `<div class="row"><span class="grow"><div class="nm">${esc(n)}</div><div class="sub">${fa(a.length)} جلسه · آخرین: ${faDate(l.d)}</div></span><span class="cnt ${up > 0 ? '' : 'g'}">${ltr(f.w + ' → ' + l.w)}</span></div>`; }).join('')}</div>`;
   }
   return h;
 }
 function viewTemplates() {
-  const T = S.coach.templates;
+  const T = D.templates;
   let h = `<div class="top"><button class="ib" data-a="home">${I.back}</button><div class="grow"><h1 style="font-size:18px;font-weight:900;margin:0">برنامه‌های آماده</h1><div class="sub">برای کپی سریع روی شاگردها</div></div></div>`;
   h += T.length ? `<div class="list">${T.map(p => `<div class="row"><span class="grow"><div class="nm">${esc(p.title)}</div><div class="sub">${fa(p.days.length)} روز · ${fa(p.days.reduce((n, d) => n + d.exercises.length, 0))} حرکت</div></span><button class="ib" data-a="editTpl" data-id="${p.id}">${I.edit}</button><button class="ib" data-a="delTpl" data-id="${p.id}">${I.trash}</button></div>`).join('')}</div>` : `<div class="empty"><h3>برنامه‌ی آماده‌ای نداری</h3><p>یک بار بنویس و برای چند شاگرد استفاده کن.</p></div>`;
   h += `<button class="btn b-or wide" style="margin-top:12px" data-a="newTpl">${I.plus}برنامه‌ی آماده‌ی جدید</button>`;
@@ -487,14 +560,13 @@ function exDetail(e, logs, interactive) {
   if (e.notes) h += `<div class="notes">${esc(e.notes)}</div>`;
   if (interactive) {
     const rows = tl ? setsOf(tl) : defaultSets(e, L);
-    h += `<div class="card"><div class="nm" style="margin-bottom:10px">${tl ? 'امروز ثبت شد ✓ (می‌توانی اصلاح کنی)' : 'ثبت تمرین امروز'}</div>${setRows(rows)}
+    h += `<div class="card"><div class="nm" style="margin-bottom:10px">${tl ? 'امروز ثبت شد ✓ (می‌توانی اصلاح کنی)' : 'ثبت تمرین امروز'}</div>${setRows(rows.length ? rows : [{ w: '', r: '' }])}
       <div style="display:flex;gap:8px;margin-top:10px"><button class="btn b-or" style="flex:1" data-a="log">${tl ? 'به‌روزرسانی' : 'ثبت کن'}</button>${tl ? '<button class="btn b-gh" data-a="unlog">برداشتن</button>' : ''}</div></div>`;
     h += `<button class="btn b-gh wide" style="margin-top:10px" data-a="formPhoto">${I.cam}عکس از فرم حرکتم برای مربی</button>`;
   }
   if (L.length) h += `<div class="hist"><div class="sub" style="margin:0 2px 4px">سابقه</div>${L.slice(-6).reverse().map(l => `<div class="hr"><span>${faDate(l.d)}</span><span>${setsTxt(l)}</span></div>`).join('')}</div>`;
   return h;
 }
-
 function defaultSets(e, L) {
   const prev = L && L.length ? setsOf(L[L.length - 1]) : [];
   const n = Math.max(parseInt(en(e.sets)) || 0, prev.length) || 3;
@@ -505,36 +577,64 @@ function setRows(rows) {
 }
 function setRow(s, i) { return `<div class="setr"><div class="no">ست ${fa(i + 1)}</div><div class="field">${i ? '' : '<label>وزنه</label>'}<input class="inp sw" inputmode="decimal" value="${esc(fa(s.w || ''))}" placeholder="–"></div><div class="field">${i ? '' : '<label>تعداد</label>'}<input class="inp sr" inputmode="numeric" value="${esc(fa(s.r || ''))}" placeholder="–"></div><button class="ib" data-a="delSet">${I.x}</button></div>`; }
 function readSets() { return [...document.querySelectorAll('#setBox .setr')].map(r => ({ w: en(r.querySelector('.sw').value).trim(), r: en(r.querySelector('.sr').value).trim() })).filter(s => s.w || s.r); }
-function topOf(s) { let b = null; s.forEach(x => { if (!b || (+x.w || 0) > (+b.w || 0)) b = x; }); return b || { w: '', r: '' }; }
+function topOf(s) { let b = null; (s || []).forEach(x => { if (!b || (+x.w || 0) > (+b.w || 0)) b = x; }); return b || { w: '', r: '' }; }
 
 /* ---- trainee (me) ---- */
 function viewMe() {
-  const M = S.me; const p = M.program;
-  let h = head('امیری', M.coachName ? 'مربی: ' + esc(M.coachName) : 'سلام ' + esc(M.name || ''), `<button class="ib" data-a="settings">${I.set}</button>`);
-  if (!p) {
-    h += `<div class="empty fade"><h3>منتظر برنامه از مربی</h3><p>روی لینکی که مربی فرستاده بزن، یا پیامش را کپی کن و دکمه‌ی زیر را بزن.</p><button class="btn b-or" data-a="receive">${I.inbox}دریافت از مربی</button></div>`;
-    return h;
-  }
+  const p = D.program; const un = D.unread[ME.coach] || 0;
+  let h = head('امیری', D.coach ? 'مربی: ' + esc(D.coach.name) : 'سلام ' + esc(ME.name || ''), `<button class="ib" data-a="settings">${I.set}</button>`);
+  h += `<button class="bigin" data-a="chat" data-peer="${ME.coach}"><span class="ic">💬</span><span><b>پیام به مربی ${badge(un)}</b><span>${un ? 'پیام تازه داری' : 'سؤال بپرس یا عکس فرم حرکتت را بفرست'}</span></span></button>`;
+  if (!p) { h += `<div class="empty fade"><h3>منتظر برنامه از مربی</h3><p>به محض اینکه مربی برنامه‌ات را بنویسد، همین‌جا ظاهر می‌شود.</p></div>`; return h; }
   if (V.day >= p.days.length) V.day = 0;
   const day = p.days[V.day]; const t = today();
-  const n = day.exercises.filter(e => (M.logs || []).some(l => l.ex === e.id && l.d === t)).length; const pct = day.exercises.length ? Math.round(n / day.exercises.length * 100) : 0; const C = 2 * Math.PI * 32;
+  const n = day.exercises.filter(e => D.logs.some(l => l.ex === e.id && l.d === t)).length; const pct = day.exercises.length ? Math.round(n / day.exercises.length * 100) : 0; const C = 2 * Math.PI * 32;
   h += `<div class="hero fade"><div class="grow"><div class="lb">برنامه‌ی فعلی</div><h2>${esc(p.title)}</h2><div class="s">${fa(n)} از ${fa(day.exercises.length)} حرکت امروز</div></div>
     <div class="ring"><svg width="78" height="78"><circle cx="39" cy="39" r="32" stroke="#33373D" stroke-width="8" fill="none"/><circle cx="39" cy="39" r="32" stroke="#3B8BFF" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" style="transition:stroke-dashoffset .5s"/></svg><b>${fa(pct)}٪</b></div></div>`;
-  h += dayTabs(p) + exList(day, M.logs, true);
-  const miss = progPids(p).filter(x => !PH[x]).length;
-  if (miss) h += `<button class="bigin" style="margin-top:12px" data-a="receive"><span class="ic">${I.cam}</span><span><b>${fa(miss)} عکس حرکت هنوز نرسیده</b><span>فایل عکس‌هایی که مربی فرستاده را اینجا باز کن</span></span></button>`;
-  h += `<button class="btn b-or wide" style="margin-top:14px;padding:14px" data-a="finish">${I.flag}پایان تمرین و ارسال برای مربی</button>`;
-  h += `<button class="lnk" style="display:block;margin:12px auto 0;color:var(--muted)" data-a="receive">دریافت برنامه یا عکس جدید از مربی</button>`;
+  h += dayTabs(p) + exList(day, D.logs, true);
+  h += `<p class="note" style="text-align:center;margin-top:12px">هر چه ثبت کنی، خودکار برای مربی ذخیره می‌شود ✓</p>`;
   return h;
+}
+
+/* ---- chat ---- */
+let CHAT = [];
+function peerName() { if (ME.role === 'coach') { const t = D.trainees.find(x => x.id === V.peer); return t ? t.name : 'شاگرد'; } return D.coach ? D.coach.name : 'مربی'; }
+function viewChat() {
+  return `<div class="top"><button class="ib" data-a="chatBack">${I.back}</button><div class="grow"><h1 style="font-size:18px;font-weight:900;margin:0">${esc(peerName())}</h1><div class="sub">پیام‌ها</div></div></div>
+  <div class="chat" id="chatBox"><p class="note" style="text-align:center">در حال بارگذاری…</p></div>
+  <div class="composer"><button class="ib" data-a="chatImg">${I.cam}</button><textarea class="inp" id="chatIn" rows="1" placeholder="پیام…"></textarea><button class="btn b-or" data-a="chatSend" style="padding:0 16px;height:44px">${I.send}</button></div>`;
+}
+function renderChat(scroll) {
+  const box = $('#chatBox'); if (!box) return;
+  if (CHAT._loading) return;
+  const tm = s => { try { const d = new Date(s.replace(' ', 'T')); return fa(d.toLocaleString('fa-IR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })); } catch (e) { return ''; } };
+  box.innerHTML = CHAT.length ? CHAT.map(m => `<div class="bub ${m.from === ME.id ? 'me' : 'them'}">${m.image ? `<a href="${fileUrl(m, m.image)}" target="_blank"><img src="${fileUrl(m, m.image)}" alt="" loading="lazy"></a>` : ''}${m.text ? esc(m.text) : ''}<span class="tm">${tm(m.created)}</span></div>`).join('') : `<p class="note" style="text-align:center">هنوز پیامی نیست. اولین پیام را بفرست.</p>`;
+  if (scroll !== false) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
+}
+async function openChat(peer) {
+  V.view = 'chat'; V.peer = peer; CHAT = []; CHAT._loading = true; render(); window.scrollTo(0, 0);
+  try {
+    const f = `(from = "${ME.id}" && to = "${peer}") || (from = "${peer}" && to = "${ME.id}")`;
+    const j = await api('GET', '/api/collections/messages/records' + q({ filter: f, sort: '-created', perPage: 200 }));
+    CHAT = (j.items || []).reverse();
+    const unread = CHAT.filter(m => m.to === ME.id && !m.read);
+    D.unread[peer] = 0;
+    unread.forEach(m => api('PATCH', `/api/collections/messages/records/${m.id}`, { read: true }).catch(() => {}));
+  } catch (e) { toast(e.message); }
+  CHAT._loading = false; renderChat(true);
+}
+async function sendMsg(text, blob) {
+  const fd = new FormData(); fd.append('from', ME.id); fd.append('to', V.peer); if (text) fd.append('text', text); if (blob) fd.append('image', blob, 'photo.jpg');
+  const m = await api('POST', '/api/collections/messages/records', fd);
+  if (V.view === 'chat' && !CHAT.some(x => x.id === m.id)) { CHAT.push(m); renderChat(true); }
+  return m;
 }
 
 /* ---------- editor ---------- */
 let draft = null, draftCtx = null;
 const newEx = () => ({ id: sid(), name: '', keys: [], sets: '', reps: '', weight: '', rest: '', notes: '' });
-function blankProgram() { return { id: 'p-' + uid(), title: '', days: [{ id: uid(), name: '', exercises: [newEx()] }] }; }
-function slim(p) { const q = clone(p); q.days.forEach(d => { if (!d.name) delete d.name; d.exercises.forEach(e => { for (const k of Object.keys(e)) if (e[k] === '' || e[k] == null || (Array.isArray(e[k]) && !e[k].length)) delete e[k]; }); }); return q; }
-function progPids(p) { const s = new Set(); (p && p.days || []).forEach(d => d.exercises.forEach(e => e.pid && s.add(e.pid))); return [...s]; }
-function withIds(p) { const q = clone(p); q.id = 'p-' + uid(); q.days.forEach(d => { d.id = sid(); d.exercises.forEach(e => { e.id = sid(); delete e.logs; }); }); return q; }
+function blankProgram() { return { title: '', days: [{ id: sid(), name: '', exercises: [newEx()] }] }; }
+function withIds(p) { const q2 = clone(p); delete q2.id; q2.days.forEach(d => { d.id = sid(); d.exercises.forEach(e => { e.id = sid(); delete e.logs; }); }); return q2; }
+function progData(p) { const q2 = clone(p); delete q2.id; return q2; }
 function openEditor(p, ctx) { draft = clone(p); draftCtx = ctx; renderEditor(); }
 function renderEditor() {
   const d = draft;
@@ -563,148 +663,167 @@ function pickerSheet(di, ei) {
   $('#sheet')._back = back; $('#sheet')._pick = [di, ei];
   $('#pq').addEventListener('input', e => $('#pl').innerHTML = pickList(e.target.value));
 }
-function pickList(q) { const own = (S.coach && S.coach.lib || []).filter(x => !q || x.n.toLowerCase().includes(q.toLowerCase()));
-  return own.map((x, i) => `<button data-a="pickOwn" data-i="${S.coach.lib.indexOf(x)}">${PH[x.pid] ? `<img src="${PH[x.pid]}" alt="">` : `<span class="th" style="width:44px;height:44px">${I.dumb}</span>`}${esc(x.n)} <span class="tag o" style="margin-right:auto">حرکت خودم</span></button>`).join('') + pickList0(q); }
-function pickList0(q) { return LIB.filter(([k, n]) => !q || n.toLowerCase().includes(q.toLowerCase())).map(([k, n]) => `<button data-a="pickOne" data-k="${k}" data-n="${esc(n)}">${PHOTOS[k] ? `<img src="${PHOTOS[k][1]}" alt="">` : `<span class="th" style="width:44px;height:44px">${I.dumb}</span>`}${esc(n)}</button>`).join(''); }
+function pickList(qs) { const own = D.photos.filter(x => x.name && (!qs || x.name.toLowerCase().includes(qs.toLowerCase())));
+  return own.map(x => `<button data-a="pickOwn" data-id="${x.id}"><img src="${PH[x.id]}" alt="">${esc(x.name)} <span class="tag o" style="margin-right:auto">حرکت خودم</span></button>`).join('') + pickList0(qs); }
+function pickList0(qs) { return LIB.filter(([k, n]) => !qs || n.toLowerCase().includes(qs.toLowerCase())).map(([k, n]) => `<button data-a="pickOne" data-k="${k}" data-n="${esc(n)}">${PHOTOS[k] ? `<img src="${PHOTOS[k][1]}" alt="">` : `<span class="th" style="width:44px;height:44px">${I.dumb}</span>`}${esc(n)}</button>`).join(''); }
+
+/* ---------- account helpers ---------- */
+function credText(t, u, p) {
+  return `سلام ${t} 👋\nبرنامه‌ی تمرینت در اپ «امیری» است.\nروی این لینک بزن تا وارد شوی:\n${APP_URL}#login=${u}.${p}\n\nیا در اپ وارد کن:\nنام کاربری: ${u}\nرمز: ${p}\n\nبعد از ورود، دکمه‌ی اشتراک‌گذاری مرورگر ← Add to Home Screen را بزن تا اپ روی صفحه‌ی گوشیت بیاید.`;
+}
+function credSheet(t, u, p) {
+  openSheet(`<div class="sh"><h3>اطلاعات ورود ${esc(t)}</h3><button class="ib" data-a="close">${I.x}</button></div>
+    <p class="sub" style="line-height:1.9;margin:0 0 10px">این را یک بار برای شاگرد بفرست. با لینک، بدون تایپ وارد می‌شود. رمز را بعداً نمی‌توانی ببینی (ولی می‌توانی رمز تازه بسازی).</p>
+    <div class="cred">user: ${esc(u)}<br>pass: ${esc(p)}</div>
+    <button class="btn b-or wide" style="margin-top:12px" data-a="shareCred">${I.send}فرستادن برای شاگرد</button>
+    <button class="btn b-gh wide" style="margin-top:8px" data-a="close">بستن</button>`, 'cred');
+  window._cred = credText(t, u, p);
+}
+async function shareText(text, title) {
+  try { if (navigator.share) { await navigator.share({ title, text }); return 'shared'; } } catch (e) { if (e && e.name === 'AbortError') return 'cancel'; }
+  try { await navigator.clipboard.writeText(text); return 'copied'; } catch (e) {}
+  return 'manual';
+}
+async function login(u, p) {
+  const j = await api('POST', '/api/collections/users/auth-with-password', { identity: String(u).trim().toLowerCase(), password: p });
+  setToken(j.token); ME = j.record; await afterLogin();
+}
+async function afterLogin() {
+  V.boot = 'loading'; render();
+  if (ME.role === 'coach') await loadCoach(); else await loadTrainee();
+  V.boot = 'ok'; V.view = 'home'; render(); startRealtime();
+  if (ME.role === 'coach') offerImport();
+}
+async function logout() { setToken(''); ME = null; try { RT && RT.close(); } catch (e) {} V.view = 'home'; V.boot = 'ok'; render(); }
+
+/* import data from the old offline version (same phone) */
+async function offerImport() {
+  let old = null; try { old = JSON.parse(localStorage.getItem('amiri-v1') || 'null'); } catch (e) {}
+  if (!old || old.role !== 'coach' || localStorage.getItem('amiri-imported')) return;
+  const tpls = (old.coach.templates || []).concat((old.coach.trainees || []).filter(t => t.program).map(t => ({ ...t.program, title: t.program.title + ' — ' + t.name })));
+  if (!tpls.length) { localStorage.setItem('amiri-imported', '1'); return; }
+  if (!await ask(`از نسخه‌ی قبلی اپ ${fa(tpls.length)} برنامه روی این گوشی هست. به «برنامه‌های آماده» منتقل شوند؟`, 'انتقال', false)) { localStorage.setItem('amiri-imported', '1'); return; }
+  let n = 0;
+  for (const p of tpls) { try { const d = withIds(p); d.days.forEach(x => x.exercises.forEach(e => delete e.pid)); const r = await api('POST', '/api/collections/templates/records', { coach: ME.id, title: p.title || 'برنامه', data: d }); D.templates.push({ ...d, id: r.id, title: r.title }); n++; } catch (e) {} }
+  localStorage.setItem('amiri-imported', '1'); render(); toast(`${fa(n)} برنامه منتقل شد ✓`);
+}
 
 /* ---------- events ---------- */
 document.addEventListener('click', async ev => {
   const b = ev.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
   if (a === 'toggle') ev.stopPropagation();
-  const M = S.me;
   switch (a) {
-    case 'pickRole': {
-      const r = b.dataset.r;
-      openSheet(`<div class="sh"><h3>${r === 'coach' ? 'ورود مربی' : 'ورود شاگرد'}</h3><button class="ib" data-a="close">${I.x}</button></div><div class="field"><label>اسم شما</label><input class="inp" id="nm" placeholder="${r === 'coach' ? 'مثلاً امیررضا علیزاده' : 'مثلاً علی رضایی'}"></div><button class="btn b-or wide" style="margin-top:14px" data-a="startRole" data-r="${r}">شروع</button>`, 'role');
-      setTimeout(() => $('#nm') && $('#nm').focus(), 300); break; }
-    case 'startRole': {
-      const name = ($('#nm').value || '').trim(); if (!name) { toast('اسم را بنویس'); break; }
-      if (b.dataset.r === 'coach') S = { role: 'coach', coach: { name, trainees: [], templates: typeof SEED !== 'undefined' ? [withIds(SEED)] : [] } };
-      else S = { role: 'trainee', me: { id: 't-' + uid(), name, program: null, logs: [] } };
-      save(); closeSheet(); go('home'); break; }
-    case 'setPin': {
-      const a1 = en($('#pinNew').value).trim(), a2 = en($('#pinNew2').value).trim();
-      if (a1.length < 4) { toast('رمز حداقل ۴ رقم باشد'); break; } if (a1 !== a2) { toast('تکرار رمز یکی نیست'); break; }
-      S.coach.pin = await hashPw(a1); save(); setUnlocked(); closeSheet(); go('home'); toast('رمز ذخیره شد 🔒'); flushPending(); break; }
-    case 'unlock': {
-      if ((await hashPw($('#pinIn').value)) !== S.coach.pin) { toast('رمز درست نیست'); $('#pinIn').value = ''; break; }
-      setUnlocked(); go('home'); flushPending(); break; }
-    case 'forgotPin': await ask('رمز قابل بازیابی نیست. تنها راه، پاک کردن اطلاعات این گوشی و بازگردانی از کد پشتیبان است (تنظیمات ← پشتیبان‌گیری). اگر پشتیبان داری، «خروج و پاک کردن» را بزن و بعد از ورود دوباره، پشتیبان را بازگردان.', 'متوجه شدم', false) && 0; break;
-    case 'lockNow': try { sessionStorage.removeItem(UNLOCK); } catch (e) { window._unl = 0; } closeSheet(); render(); break;
-    case 'changePin': openSheet(`<div class="sh"><h3>تغییر رمز مربی</h3><button class="ib" data-a="close">${I.x}</button></div><div class="field"><label>رمز فعلی</label><input class="inp" id="pinOld" type="password" inputmode="numeric"></div><div class="field" style="margin-top:8px"><label>رمز جدید</label><input class="inp" id="pinNew" type="password" inputmode="numeric"></div><div class="field" style="margin-top:8px"><label>تکرار رمز جدید</label><input class="inp" id="pinNew2" type="password" inputmode="numeric"></div><button class="btn b-or wide" style="margin-top:14px" data-a="changePin2">ذخیره</button>`, 'pin'); break;
-    case 'changePin2': {
-      if ((await hashPw($('#pinOld').value)) !== S.coach.pin) { toast('رمز فعلی درست نیست'); break; }
-      const a1 = en($('#pinNew').value).trim(); if (a1.length < 4) { toast('رمز حداقل ۴ رقم باشد'); break; } if (a1 !== en($('#pinNew2').value).trim()) { toast('تکرار رمز یکی نیست'); break; }
-      S.coach.pin = await hashPw(a1); save(); setUnlocked(); closeSheet(); toast('رمز عوض شد'); break; }
+    case 'retry': boot(); break;
+    case 'login': {
+      const u = $('#lgU').value, p = $('#lgP').value; if (!u || !p) { $('#lgE').textContent = 'نام کاربری و رمز را بنویس.'; break; }
+      await busy(b, async () => { try { await login(u, p); } catch (e) { const el = $('#lgE'); if (el) el.textContent = e.message; else toast(e.message); } }); break; }
+    case 'setup': {
+      const n = $('#suN').value.trim(), u = $('#suU').value.trim().toLowerCase(), p = $('#suP').value, p2 = $('#suP2').value; const E = m => $('#suE').textContent = m;
+      if (!n || !u) { E('اسم و نام کاربری را بنویس.'); break; } if (!/^[a-z0-9_.-]{3,40}$/.test(u)) { E('نام کاربری فقط با حروف انگلیسی و عدد، حداقل ۳ حرف.'); break; }
+      if (p.length < 8) { E('رمز حداقل ۸ حرف باشد.'); break; } if (p !== p2) { E('تکرار رمز یکی نیست.'); break; }
+      await busy(b, async () => {
+        try { await api('POST', '/api/collections/users/records', { name: n, username: u, password: p, passwordConfirm: p, role: 'coach' });
+          await login(u, p);
+          if (typeof SEED !== 'undefined' && !D.templates.length) { try { const d = withIds(SEED); const r = await api('POST', '/api/collections/templates/records', { coach: ME.id, title: SEED.title || 'برنامه نمونه', data: d }); D.templates.push({ ...d, id: r.id, title: r.title }); } catch (e) {} }
+          toast('حساب مربی ساخته شد ✓');
+        } catch (e) { E(e.message); } }); break; }
     case 'settings': {
       openSheet(`<div class="sh"><h3>تنظیمات</h3><button class="ib" data-a="close">${I.x}</button></div>
-        <div class="field"><label>اسم</label><input class="inp" id="setName" value="${esc(S.role === 'coach' ? S.coach.name : S.me.name)}"></div><button class="btn b-gh wide" style="margin-top:10px" data-a="saveName">ذخیره‌ی اسم</button>
-        <div class="card" style="margin-top:14px"><div class="nm">پشتیبان‌گیری</div><div class="sub" style="line-height:1.9;margin:4px 0 10px">اطلاعات فقط روی همین گوشی است. گاهی یک کد پشتیبان بگیر و در تلگرام برای خودت بفرست.${S.role === 'coach' ? ' (عکس‌هایی که خودت گرفته‌ای در کد پشتیبان نیستند.)' : ''}</div><div style="display:flex;gap:8px"><button class="btn b-or" style="flex:1" data-a="backup">گرفتن پشتیبان</button><button class="btn b-gh" style="flex:1" data-a="restore">بازگردانی</button></div></div>
-        ${S.role === 'coach' ? `<div style="display:flex;gap:8px;margin-top:14px"><button class="btn b-gh" style="flex:1" data-a="changePin">${I.lock}تغییر رمز</button><button class="btn b-gh" style="flex:1" data-a="lockNow">قفل کردن پنل</button></div>` : ''}
-        <button class="btn b-red wide" style="margin-top:14px" data-a="reset">خروج و پاک کردن همه‌چیز</button>`, 'settings'); break; }
-    case 'saveName': { const v = ($('#setName').value || '').trim(); if (!v) break; if (S.role === 'coach') S.coach.name = v; else S.me.name = v; save(); closeSheet(); render(); toast('ذخیره شد'); break; }
-    case 'backup': { const code = await pack('B', S); const r = await shareText('پشتیبان اپ امیری:\n' + code, 'پشتیبان امیری'); showCode(code, r, 'کد پشتیبان'); break; }
-    case 'restore': codeInput('بازگردانی پشتیبان', 'کد پشتیبان را اینجا بچسبان', 'doRestore'); break;
-    case 'doRestore': { try { const x = await unpack($('#codeIn').value); if (x.type !== 'B') throw 0; if (!await ask('همه‌ی اطلاعات فعلی با پشتیبان جایگزین شود؟', 'بله', false)) break; S = x.data; save(); closeSheet(); go('home'); toast('بازگردانی شد'); } catch (e) { toast('کد درست نیست'); } break; }
-    case 'reset': if (await ask('همه‌ی اطلاعات این گوشی پاک شود؟')) { S = { role: null }; save(); closeSheet(); go('home'); } break;
+        <div class="field"><label>اسم</label><input class="inp" id="setName" value="${esc(ME.name)}"></div><button class="btn b-gh wide" style="margin-top:10px" data-a="saveName">ذخیره‌ی اسم</button>
+        <div class="card" style="margin-top:14px"><div class="nm">تغییر رمز</div><div class="field" style="margin-top:8px"><label>رمز فعلی</label><input class="inp" id="pwOld" dir="ltr" type="password"></div><div class="field" style="margin-top:8px"><label>رمز جدید (حداقل ۸ حرف)</label><input class="inp" id="pwNew" dir="ltr" type="password"></div><button class="btn b-gh wide" style="margin-top:10px" data-a="changePw">${I.lock}تغییر رمز</button></div>
+        <p class="note" style="margin:14px 2px 0">نام کاربری: <b dir="ltr">${esc(ME.username)}</b></p>
+        ${ME.role === 'coach' ? `<a class="btn b-gh wide" style="margin-top:12px" href="${API || location.origin}/_/" target="_blank">پنل مدیریت سرور (پشتیبان‌گیری)</a>` : ''}
+        <button class="btn b-red wide" style="margin-top:14px" data-a="logout">خروج از حساب</button>`, 'settings'); break; }
+    case 'saveName': { const v = ($('#setName').value || '').trim(); if (!v) break; await busy(b, async () => { ME = await api('PATCH', `/api/collections/users/records/${ME.id}`, { name: v }); closeSheet(); render(); toast('ذخیره شد'); }); break; }
+    case 'changePw': { const o = $('#pwOld').value, n = $('#pwNew').value; if (n.length < 8) { toast('رمز جدید حداقل ۸ حرف باشد'); break; }
+      await busy(b, async () => { await api('PATCH', `/api/collections/users/records/${ME.id}`, { oldPassword: o, password: n, passwordConfirm: n }); toast('رمز عوض شد. دوباره وارد شو.'); closeSheet(); await login(ME.username, n); }); break; }
+    case 'logout': if (await ask('از حساب خارج شوی؟', 'خروج')) { closeSheet(); logout(); } break;
     case 'close': closeSheet(); break;
     case 'home': go('home'); break;
     case 'templates': go('templates'); break;
     case 'day': V.day = +b.dataset.i; render(); break;
+    case 'chat': openChat(b.dataset.peer); break;
+    case 'chatBack': if (ME.role === 'coach' && V.peer) go('trainee', { tid: V.peer }); else go('home'); break;
+    case 'chatSend': { const el = $('#chatIn'); const t = el.value.trim(); if (!t) break; await busy(b, async () => { await sendMsg(t); el.value = ''; }); break; }
+    case 'chatImg': { const f = await pickFile('image/*'); if (!f) break; await busy(b, async () => { const blob = await shrink(f, 1280, 0.8); await sendMsg($('#chatIn').value.trim(), blob); $('#chatIn').value = ''; }); break; }
     /* coach */
     case 'newTrainee': case 'editT': {
       const t = a === 'editT' ? curT() : { name: '', phone: '', goal: '' };
       openSheet(`<div class="sh"><h3>${a === 'editT' ? 'ویرایش شاگرد' : 'شاگرد جدید'}</h3><button class="ib" data-a="close">${I.x}</button></div>
         <div class="field"><label>اسم</label><input class="inp" id="tN" value="${esc(t.name)}"></div><div class="field" style="margin-top:10px"><label>شماره تماس (اختیاری)</label><input class="inp" id="tP" inputmode="tel" value="${esc(t.phone || '')}"></div><div class="field" style="margin-top:10px"><label>هدف (اختیاری)</label><input class="inp" id="tG" value="${esc(t.goal || '')}" placeholder="مثلاً حجم، چربی‌سوزی"></div>
-        <button class="btn b-or wide" style="margin-top:14px" data-a="saveT" data-edit="${a === 'editT' ? 1 : ''}">ذخیره</button>${a === 'editT' ? '<button class="btn b-red wide" style="margin-top:8px" data-a="delT">حذف شاگرد</button>' : ''}`, 'trainee'); break; }
+        ${a === 'editT' ? `<p class="note" style="margin:12px 2px 0">نام کاربری: <b dir="ltr">${esc(t.username)}</b></p>` : ''}
+        <button class="btn b-or wide" style="margin-top:14px" data-a="saveT" data-edit="${a === 'editT' ? 1 : ''}">ذخیره</button>${a === 'editT' ? `<button class="btn b-gh wide" style="margin-top:8px" data-a="resetPw">${I.lock}ساخت رمز تازه و لینک ورود</button><button class="btn b-red wide" style="margin-top:8px" data-a="delT">حذف شاگرد</button>` : ''}`, 'trainee'); break; }
     case 'saveT': {
       const name = ($('#tN').value || '').trim(); if (!name) { toast('اسم را بنویس'); break; }
-      if (b.dataset.edit) { const t = curT(); Object.assign(t, { name, phone: $('#tP').value.trim(), goal: $('#tG').value.trim() }); }
-      else { const t = { id: 't-' + uid(), name, phone: $('#tP').value.trim(), goal: $('#tG').value.trim(), createdAt: Date.now(), program: null, logs: [] }; S.coach.trainees.push(t); V.tid = t.id; V.view = 'trainee'; V.ttab = 'prog'; }
-      save(); closeSheet(); render(); break; }
-    case 'delT': if (await ask('این شاگرد و همه‌ی اطلاعاتش حذف شود؟')) { S.coach.trainees = S.coach.trainees.filter(t => t.id !== V.tid); save(); closeSheet(); go('home'); } break;
+      const body = { name, phone: $('#tP').value.trim(), goal: $('#tG').value.trim() };
+      await busy(b, async () => {
+        if (b.dataset.edit) { const t = curT(); await api('PATCH', `/api/collections/users/records/${t.id}`, body); Object.assign(t, body); closeSheet(); render(); toast('ذخیره شد'); }
+        else {
+          const p = genPass(); let u, r;
+          for (let i = 0; i < 4; i++) { u = genUser(name); try { r = await api('POST', '/api/collections/users/records', { ...body, username: u, password: p, passwordConfirm: p, role: 'trainee' }); break; } catch (e) { if (i === 3 || !/نام کاربری/.test(e.message)) throw e; } }
+          D.trainees.unshift({ id: r.id, name, username: u, phone: body.phone, goal: body.goal, program: null, progId: null, logs: [] });
+          V.tid = r.id; V.view = 'trainee'; V.ttab = 'prog'; render(); credSheet(name, u, p);
+        } }); break; }
+    case 'resetPw': { const t = curT(); if (!await ask(`رمز تازه برای ${t.name} ساخته شود؟ رمز قبلی دیگر کار نمی‌کند.`, 'بساز', false)) break;
+      await busy(b, async () => { const p = genPass(); await api('PATCH', `/api/collections/users/records/${t.id}`, { password: p, passwordConfirm: p }); credSheet(t.name, t.username, p); }); break; }
+    case 'shareCred': { const r = await shareText(window._cred, 'ورود به اپ امیری'); if (r === 'copied') toast('کپی شد؛ در تلگرام بچسبان'); else if (r === 'manual') toast('اشتراک‌گذاری در دسترس نیست'); break; }
+    case 'delT': { const t = curT(); if (!await ask(`${t.name} و همه‌ی اطلاعاتش (برنامه، تمرین‌ها، پیام‌ها) حذف شود؟`)) break;
+      await busy(b, async () => { await api('DELETE', `/api/collections/users/records/${t.id}`); D.trainees = D.trainees.filter(x => x.id !== t.id); closeSheet(); go('home'); toast('حذف شد'); }); break; }
     case 'openT': go('trainee', { tid: b.dataset.id, ttab: 'prog', day: 0 }); break;
     case 'ttab': V.ttab = b.dataset.t; render(); break;
     case 'assignTpl': {
-      const T = S.coach.templates;
+      const T = D.templates;
       openSheet(`<div class="sh"><h3>انتخاب برنامه‌ی آماده</h3><button class="ib" data-a="close">${I.x}</button></div>${T.length ? `<div class="list">${T.map(p => `<button class="row" data-a="useTpl" data-id="${p.id}"><span class="grow"><div class="nm">${esc(p.title)}</div><div class="sub">${fa(p.days.length)} روز</div></span></button>`).join('')}</div>` : '<p class="note">برنامه‌ی آماده‌ای نداری.</p>'}`, 'tpl'); break; }
-    case 'useTpl': { const p = S.coach.templates.find(x => x.id === b.dataset.id); const t = curT(); if (t.program && !await ask('برنامه‌ی فعلی این شاگرد جایگزین شود؟', 'جایگزین', false)) break; t.program = withIds(p); t.sentAt = null; save(); closeSheet(); V.day = 0; render(); toast('برنامه اضافه شد'); break; }
+    case 'useTpl': { const p = D.templates.find(x => x.id === b.dataset.id); const t = curT(); if (t.program && !await ask('برنامه‌ی فعلی این شاگرد جایگزین شود؟', 'جایگزین', false)) break;
+      await busy(b, async () => { await saveProgram(t, withIds(p)); closeSheet(); V.day = 0; render(); toast('برنامه در اپ شاگرد قرار گرفت ✓'); }); break; }
     case 'newProg': openEditor(blankProgram(), { title: 'برنامه‌ی جدید', kind: 'trainee' }); break;
     case 'editProg': openEditor(curT().program, { title: 'ویرایش برنامه', kind: 'trainee' }); break;
     case 'newTpl': openEditor(blankProgram(), { title: 'برنامه‌ی آماده‌ی جدید', kind: 'tpl' }); break;
-    case 'editTpl': openEditor(S.coach.templates.find(x => x.id === b.dataset.id), { title: 'ویرایش برنامه‌ی آماده', kind: 'tpl' }); break;
-    case 'delTpl': if (await ask('این برنامه‌ی آماده حذف شود؟')) { S.coach.templates = S.coach.templates.filter(x => x.id !== b.dataset.id); save(); render(); } break;
-    case 'sendProg': {
-      const t = curT(); const payload = { v: 2, coach: S.coach.name, tid: t.id, tname: t.name, program: slim(t.program) };
-      const link = linkFor(await pack('P', payload));
-      const msg = `سلام ${t.name} 👋\nبرنامه‌ی تمرینت از طرف مربی ${S.coach.name}: «${t.program.title}»\nروی لینک زیر بزن تا برنامه‌ات باز شود:\n\n${link}`;
-      if (msg.length > 4000) await ask('این برنامه خیلی بلند است و ممکن است تلگرام آن را در دو پیام بفرستد. اگر این‌طور شد، در واتساپ بفرست یا چند حرکت را کوتاه‌تر بنویس.', 'باشه', false);
-      const r = await shareText(msg, 'برنامه‌ی تمرین'); t.sentAt = today(); save(); render();
-      if (r !== 'shared') showCode(msg, r, 'پیام برنامه'); else toast('ارسال شد');
-      const nw = progPids(t.program).filter(x => !(t.sentPids || []).includes(x) && PH[x]);
-      if (r !== 'cancel' && nw.length && await ask(`این برنامه ${fa(nw.length)} عکس جدید دارد. عکس‌ها را هم برای ${t.name} بفرستم؟`, 'بفرست', false)) await sendPhotos(t, nw);
-      break; }
-    case 'sendPhotos': {
-      const t = curT(); const all = progPids(t.program).filter(x => PH[x]); let list = all.filter(x => !(t.sentPids || []).includes(x));
-      if (!all.length) { toast('عکسی برای ارسال نیست'); break; }
-      if (!list.length) { if (!await ask('همه‌ی عکس‌ها قبلاً فرستاده شده. دوباره همه را بفرستم؟', 'بفرست', false)) break; list = all; }
-      await sendPhotos(t, list); break; }
-    case 'saveAsTpl': { const t = curT(); const q = withIds(t.program); q.title = t.program.title + ' (آماده)'; S.coach.templates.push(q); save(); toast('به برنامه‌های آماده اضافه شد'); break; }
+    case 'editTpl': openEditor(D.templates.find(x => x.id === b.dataset.id), { title: 'ویرایش برنامه‌ی آماده', kind: 'tpl' }); break;
+    case 'delTpl': if (await ask('این برنامه‌ی آماده حذف شود؟')) { await busy(b, async () => { await api('DELETE', `/api/collections/templates/records/${b.dataset.id}`); D.templates = D.templates.filter(x => x.id !== b.dataset.id); render(); }); } break;
+    case 'saveAsTpl': { const t = curT(); await busy(b, async () => { const d = withIds(t.program); const title = t.program.title + ' (آماده)'; d.title = title; const r = await api('POST', '/api/collections/templates/records', { coach: ME.id, title, data: d }); D.templates.push({ ...d, id: r.id, title }); toast('به برنامه‌های آماده اضافه شد'); }); break; }
     case 'editLog': {
-      const t = curT(); const l = (t.logs || []).find(x => x.ex === b.dataset.ex && x.d === b.dataset.d); if (!l) break; V.elog = { ex: l.ex, d: l.d };
+      const t = curT(); const l = (t.logs || []).find(x => x.id === b.dataset.id); if (!l) break; V.elog = l.id;
       openSheet(`<div class="sh"><h3>${esc(l.n)}</h3><button class="ib" data-a="close">${I.x}</button></div><p class="sub" style="margin:-6px 0 12px">${esc(t.name)} · ${faDate(l.d)}</p>${setRows(setsOf(l).length ? setsOf(l) : [{ w: '', r: '' }])}
         <div style="display:flex;gap:8px;margin-top:14px"><button class="btn b-or" style="flex:1" data-a="saveLog">ذخیره‌ی اصلاح</button><button class="btn b-red" data-a="delLog">حذف</button></div>`, 'log'); break; }
     case 'saveLog': case 'delLog': {
-      const t = curT(); const i = (t.logs || []).findIndex(x => x.ex === V.elog.ex && x.d === V.elog.d); if (i < 0) break;
-      if (a === 'delLog') { if (!await ask('این ثبت حذف شود؟')) break; t.logs.splice(i, 1); }
-      else { const s = readSets(); if (!s.length) { toast('وزنه یا تعداد را بنویس'); break; } const tp = topOf(s); Object.assign(t.logs[i], { s, w: tp.w, r: tp.r, ed: 1 }); }
-      save(); closeSheet(); render(); toast(a === 'delLog' ? 'حذف شد' : 'اصلاح شد'); break; }
+      const t = curT(); const l = t.logs.find(x => x.id === V.elog); if (!l) break;
+      if (a === 'delLog') { if (!await ask('این ثبت حذف شود؟')) break; await busy(b, async () => { await api('DELETE', `/api/collections/logs/records/${l.id}`); t.logs = t.logs.filter(x => x.id !== l.id); closeSheet(); render(); toast('حذف شد'); }); }
+      else { const s = readSets(); if (!s.length) { toast('وزنه یا تعداد را بنویس'); break; } await busy(b, async () => { const r = await api('PATCH', `/api/collections/logs/records/${l.id}`, { s, ed: true }); Object.assign(l, logOf(r)); closeSheet(); render(); toast('اصلاح شد'); }); }
+      break; }
     case 'addSet': { const box = $('#setBox'); const vals = [...box.querySelectorAll('.setr')].map(r => ({ w: en(r.querySelector('.sw').value), r: en(r.querySelector('.sr').value) })); const lastv = vals[vals.length - 1] || {}; vals.push({ w: lastv.w || '', r: lastv.r || '' }); box.innerHTML = vals.map(setRow).join(''); break; }
     case 'delSet': { const box = $('#setBox'); const rows = [...box.querySelectorAll('.setr')]; const k = rows.indexOf(b.closest('.setr')); const vals = rows.map(r => ({ w: en(r.querySelector('.sw').value), r: en(r.querySelector('.sr').value) })); vals.splice(k, 1); box.innerHTML = vals.map(setRow).join(''); break; }
-    case 'receive': receiveSheet(); break;
-    case 'doReceive': { const v = $('#codeIn').value; if (!/AMIRI-/.test(v)) { toast('پیام درست نیست، کل پیام را کپی کن'); break; } closeSheet(); await handleCode(v); break; }
-    case 'recvFile': { const f = await pickFile('.txt,text/plain,*/*'); if (!f) break; try { const tx = await f.text(); closeSheet(); await handleCode(tx); } catch (e) { toast('فایل خوانده نشد'); } break; }
-    case 'assignR': { const t = S.coach.trainees.find(x => x.id === b.dataset.id); if (t && window._pendR) { closeSheet(); mergeReport(t, window._pendR); window._pendR = null; } break; }
     case 'exPhoto': {
       const di = +b.dataset.di, ei = +b.dataset.ei; const f = await pickFile('image/*'); if (!f) break;
-      try { const data = await shrink(f); const pid = 'ph-' + uid(); await phPut(pid, data); const e = draft.days[di].exercises[ei]; e.pid = pid; e.keys = []; renderEditor(); toast('عکس اضافه شد'); } catch (e) { toast('عکس باز نشد'); } break; }
+      await busy(b, async () => { const blob = await shrink(f); const e = draft.days[di].exercises[ei]; const fd = new FormData(); fd.append('coach', ME.id); fd.append('name', (e.name || '').trim()); fd.append('image', blob, 'exercise.jpg');
+        const r = await api('POST', '/api/collections/photos/records', fd); D.photos.push(r); PH[r.id] = fileUrl(r, r.image); e.pid = r.id; e.keys = []; renderEditor(); toast('عکس آپلود شد ✓'); }); break; }
     case 'exPhotoDel': { const e = draft.days[+b.dataset.di].exercises[+b.dataset.ei]; delete e.pid; renderEditor(); break; }
-    case 'pickOwn': { const [di, ei] = $('#sheet')._pick || [0, 0]; const x = S.coach.lib[+b.dataset.i]; const e = draft.days[di].exercises[ei]; e.name = x.n; e.pid = x.pid; e.keys = []; const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; break; }
-    case 'formPhoto': {
-      const e = M.program.days[V.day].exercises[V.ex]; const f = await pickFile('image/*'); if (!f) break;
-      try { const data = await shrink(f, 1280, 0.82); const blob = await (await fetch(data)).blob(); const file = new File([blob], 'form.jpg', { type: 'image/jpeg' });
-        const r = await shareFile(file, `فرم حرکت «${e.name}» — ${M.name}`, 'عکس فرم'); toast(r === 'shared' ? 'ارسال شد' : r === 'downloaded' ? 'عکس ذخیره شد، در تلگرام برای مربی بفرست' : 'ارسال نشد'); } catch (x) { toast('عکس باز نشد'); } break; }
-    case 'finish': {
-      const from = M.lastSent && M.lastSent > daysAgo(60) ? M.lastSent : daysAgo(30);
-      const logs = (M.logs || []).filter(l => l.d >= from).map(l => ({ ex: l.ex, n: l.n, d: l.d, s: setsOf(l) }));
-      if (!logs.length) { toast('هنوز تمرینی ثبت نکرده‌ای'); break; }
-      const link = linkFor(await pack('R', { v: 2, tid: M.id, tname: M.name, logs }));
-      const td = (M.logs || []).filter(l => l.d === today()).length;
-      const msg = `تمرین ${M.name}${td ? ' — امروز ' + fa(td) + ' حرکت' : ''} 💪\nمربی عزیز، برای دیدن وزنه‌ها و تعدادها روی لینک بزن:\n\n${link}`;
-      const r = await shareText(msg, 'تمرین ' + M.name); if (r === 'cancel') break; M.lastSent = today(); save();
-      if (r !== 'shared') showCode(msg, r, 'پیام برای مربی'); else toast('برای مربی ارسال شد ✓'); break; }
+    case 'pickOwn': { const [di, ei] = $('#sheet')._pick || [0, 0]; const x = D.photos.find(p => p.id === b.dataset.id); const e = draft.days[di].exercises[ei]; e.name = x.name; e.pid = x.id; e.keys = []; const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; break; }
     case 'openEx': {
       const i = +b.dataset.i;
-      if (S.role === 'coach') { const t = curT(); openSheet(exDetail(t.program.days[V.day].exercises[i], t.logs, false), 'detail'); }
-      else { V.ex = i; openSheet(exDetail(M.program.days[V.day].exercises[i], M.logs, true), 'detail'); }
+      if (ME.role === 'coach') { const t = curT(); openSheet(exDetail(t.program.days[V.day].exercises[i], t.logs, false), 'detail'); }
+      else { V.ex = i; openSheet(exDetail(D.program.days[V.day].exercises[i], D.logs, true), 'detail'); }
       break; }
     /* trainee */
+    case 'formPhoto': {
+      const e = D.program.days[V.day].exercises[V.ex]; const f = await pickFile('image/*'); if (!f) break;
+      await busy(b, async () => { const blob = await shrink(f, 1280, 0.8); V.peer = ME.coach; const fd = new FormData(); fd.append('from', ME.id); fd.append('to', ME.coach); fd.append('text', `فرم حرکت «${e.name}»`); fd.append('image', blob, 'form.jpg'); await api('POST', '/api/collections/messages/records', fd); toast('برای مربی فرستاده شد ✓'); }); break; }
     case 'toggle': case 'log': case 'unlog': {
-      const i = a === 'toggle' ? +b.dataset.i : V.ex; const e = M.program.days[V.day].exercises[i]; const t = today();
-      const prev = lastFor(M.logs, e.id).filter(l => l.d !== t);
-      const has = (M.logs || []).some(l => l.ex === e.id && l.d === t);
-      let s = null;
-      if (a === 'log') { s = readSets(); if (!s.length) { toast('وزنه یا تعداد را بنویس'); break; } }
-      M.logs = (M.logs || []).filter(l => !(l.ex === e.id && l.d === t));
-      if (a === 'log' || (a === 'toggle' && !has)) {
-        if (!s) s = defaultSets(e, prev).filter(x => x.w || x.r);
-        const tp = topOf(s); M.logs.push({ ex: e.id, n: e.name, d: t, s, w: tp.w, r: tp.r });
-        if (M.logs.length > 3000) M.logs = M.logs.slice(-3000);
-      }
-      save(); if (a !== 'toggle') closeSheet(); render(); toast(a === 'unlog' || (a === 'toggle' && has) ? 'برداشته شد' : 'ثبت شد 💪'); break; }
+      const i = a === 'toggle' ? +b.dataset.i : V.ex; const e = D.program.days[V.day].exercises[i]; const t = today();
+      const cur = D.logs.find(l => l.ex === e.id && l.d === t);
+      await busy(b, async () => {
+        if (a === 'unlog' || (a === 'toggle' && cur)) { if (cur) { await api('DELETE', `/api/collections/logs/records/${cur.id}`); D.logs = D.logs.filter(l => l.id !== cur.id); } if (a !== 'toggle') closeSheet(); render(); toast('برداشته شد'); return; }
+        let s = a === 'log' ? readSets() : defaultSets(e, lastFor(D.logs, e.id).filter(l => l.d !== t)).filter(x => x.w || x.r);
+        if (a === 'log' && !s.length) { toast('وزنه یا تعداد را بنویس'); return; }
+        let r;
+        if (cur) r = await api('PATCH', `/api/collections/logs/records/${cur.id}`, { s, n: e.name });
+        else r = await api('POST', '/api/collections/logs/records', { trainee: ME.id, coach: ME.coach, ex: e.id, n: e.name, d: t, s });
+        D.logs = D.logs.filter(l => l.id !== r.id && !(l.ex === e.id && l.d === t)); D.logs.push(logOf(r));
+        if (a !== 'toggle') closeSheet(); render(); toast('ثبت شد 💪');
+      }); break; }
     /* editor */
     case 'edClose': if (await ask('تغییرات ذخیره نشده از بین می‌رود. بستن؟', 'بستن')) { draft = null; closeSheet(); } break;
-    case 'addDay': draft.days.push({ id: uid(), name: '', exercises: [newEx()] }); renderEditor(); break;
+    case 'addDay': draft.days.push({ id: sid(), name: '', exercises: [newEx()] }); renderEditor(); break;
     case 'delDay': if (await ask('این روز حذف شود؟')) { draft.days.splice(+b.dataset.di, 1); renderEditor(); } break;
     case 'addEx': draft.days[+b.dataset.di].exercises.push(newEx()); renderEditor(); break;
     case 'delEx': if (await ask('این حرکت حذف شود؟')) { draft.days[+b.dataset.di].exercises.splice(+b.dataset.ei, 1); renderEditor(); } break;
@@ -716,89 +835,47 @@ document.addEventListener('click', async ev => {
     case 'edSave': {
       const p = clone(draft); p.title = (p.title || '').trim() || 'برنامه';
       p.days.forEach(d => d.exercises = d.exercises.filter(e => (e.name || '').trim()));
-      if (draftCtx.kind === 'tpl') { const i = S.coach.templates.findIndex(x => x.id === p.id); if (i >= 0) S.coach.templates[i] = p; else S.coach.templates.push(p); }
-      else { const t = curT(); t.program = p; t.sentAt = null; }
-      const lib = S.coach.lib = S.coach.lib || []; p.days.forEach(d => d.exercises.forEach(e => { if (!e.pid) return; const n = e.name.trim(); const j = lib.findIndex(x => x.pid === e.pid || x.n === n); if (j >= 0) lib[j] = { n, pid: e.pid }; else lib.push({ n, pid: e.pid }); }));
-      save(); draft = null; closeSheet(); render(); toast('ذخیره شد'); break; }
-    case 'copyCode': { const el = $('#codeOut'); el.select(); try { await navigator.clipboard.writeText(el.value); toast('کپی شد'); } catch (e) { document.execCommand && document.execCommand('copy'); toast('کپی شد'); } break; }
+      await busy(b, async () => {
+        if (draftCtx.kind === 'tpl') {
+          const id = p.id; const data = progData(p);
+          if (id) { await api('PATCH', `/api/collections/templates/records/${id}`, { title: p.title, data }); const i = D.templates.findIndex(x => x.id === id); D.templates[i] = { ...data, id, title: p.title }; }
+          else { const r = await api('POST', '/api/collections/templates/records', { coach: ME.id, title: p.title, data }); D.templates.push({ ...data, id: r.id, title: p.title }); }
+        } else await saveProgram(curT(), progData(p));
+        // name coach photos after their exercise so they show up in the picker
+        for (const d of p.days) for (const e of d.exercises) { const ph = e.pid && D.photos.find(x => x.id === e.pid); if (ph && ph.name !== e.name.trim()) { try { const r = await api('PATCH', `/api/collections/photos/records/${ph.id}`, { name: e.name.trim() }); Object.assign(ph, r); } catch (x) {} } }
+        draft = null; closeSheet(); render(); toast(draftCtx.kind === 'tpl' ? 'ذخیره شد' : 'ذخیره شد و در اپ شاگرد قرار گرفت ✓');
+      }); break; }
   }
 });
-function receiveSheet() {
-  const coach = S.role === 'coach';
-  openSheet(`<div class="sh"><h3>${coach ? 'دریافت تمرین شاگرد' : 'دریافت از مربی'}</h3><button class="ib" data-a="close">${I.x}</button></div>
-    <div class="field"><label>${coach ? 'پیام «پایان تمرین» شاگرد را اینجا بچسبان' : 'پیام مربی را اینجا بچسبان'}</label><textarea class="inp code" id="codeIn" placeholder="پیام را اینجا بچسبان…"></textarea></div>
-    <button class="btn b-or wide" style="margin-top:12px" data-a="doReceive">${I.inbox}ثبت</button>
-    <button class="btn b-gh wide" style="margin-top:8px" data-a="recvFile">انتخاب فایل (برای فایل عکس‌ها)</button>`, 'code');
-  try { navigator.clipboard.readText().then(t => { if (/AMIRI-/.test(t) && $('#codeIn') && !$('#codeIn').value) $('#codeIn').value = t; }).catch(() => {}); } catch (e) {}
-}
-let pendingCode = null;
-function flushPending() { if (pendingCode) { const c = pendingCode; pendingCode = null; setTimeout(() => handleCode(c), 250); } }
-async function handleCode(text) {
-  let x; try { x = await unpack(text); } catch (e) { toast('پیام یا لینک درست نیست'); return; }
-  const d = x.data;
-  if (x.type === 'F') { let n = 0; for (const [id, v] of Object.entries(d.ph || {})) { await phPut(id, v); n++; } render(); toast(`${fa(n)} عکس دریافت شد 📷`); return; }
-  if (x.type === 'B') { if (!await ask('همه‌ی اطلاعات فعلی با پشتیبان جایگزین شود؟', 'بله', false)) return; S = d; save(); go('home'); toast('بازگردانی شد'); return; }
-  if (x.type === 'P') {
-    if (S.role === 'coach') { await ask('این لینک برنامه‌ی شاگرد است و باید روی گوشی خود شاگرد باز شود.', 'باشه', false); return; }
-    if (S.role === 'trainee' && S.me.program && S.me.id !== d.tid && !await ask(`این برنامه برای «${d.tname}» است. جایگزین برنامه‌ی فعلی شود؟`, 'جایگزین', false)) return;
-    if (S.role !== 'trainee') S = { role: 'trainee', me: { id: d.tid, name: d.tname, program: null, logs: [] } };
-    const M = S.me; const same = M.program && JSON.stringify(M.program) === JSON.stringify(d.program);
-    Object.assign(M, { id: d.tid || M.id, name: d.tname || M.name, coachName: d.coach, program: d.program });
-    save(); V.day = 0; go('home'); toast(same ? 'برنامه‌ات همین است ✓' : 'برنامه‌ی جدید رسید 💪'); return;
-  }
-  if (x.type === 'R') {
-    if (S.role !== 'coach') { await ask('این لینک مخصوص مربی است و باید روی گوشی مربی باز شود.', 'باشه', false); return; }
-    if (!S.coach.pin || !unlocked()) { pendingCode = text; render(); toast('اول رمز مربی را وارد کن'); return; }
-    const t = S.coach.trainees.find(q => q.id === d.tid);
-    if (t) return mergeReport(t, d);
-    window._pendR = d;
-    openSheet(`<div class="sh"><h3>تمرین «${esc(d.tname || 'شاگرد')}»</h3><button class="ib" data-a="close">${I.x}</button></div><p class="sub" style="line-height:1.9;margin:-4px 0 12px">این تمرین برای کدام شاگرد ثبت شود؟</p>
-      ${S.coach.trainees.length ? `<div class="list">${S.coach.trainees.map(q => `<button class="row" data-a="assignR" data-id="${q.id}"><span class="av">${esc(initials(q.name))}</span><span class="grow"><div class="nm">${esc(q.name)}</div></span></button>`).join('')}</div>` : '<p class="note">اول این شاگرد را اضافه کن.</p>'}`, 'assign');
-  }
-}
-function mergeReport(t, d) {
-  const keyOf = l => l.ex + '|' + l.d; const map = new Map((t.logs || []).map(l => [keyOf(l), l])); let n = 0;
-  (d.logs || []).forEach(l => { const k = keyOf(l); const old = map.get(k); if (old && old.ed) return; const s = setsOf(l); const tp = topOf(s); map.set(k, { ex: l.ex, n: l.n, d: l.d, s, w: tp.w, r: tp.r }); n++; });
-  t.logs = [...map.values()]; t.lastReport = today(); save();
-  V.view = 'trainee'; V.tid = t.id; V.ttab = 'logs'; closeSheet(); render(); window.scrollTo(0, 0); toast(`تمرین ${t.name} ثبت شد (${fa(n)} حرکت) ✓`);
-}
-async function sendPhotos(t, list) {
-  const ph = {}; list.forEach(id => { if (PH[id]) ph[id] = PH[id]; });
-  const code = await pack('F', { v: 2, ph });
-  const file = new File([code], `amiri-photos-${(t.name || 'x').replace(/\s+/g, '-')}.txt`, { type: 'text/plain' });
-  const r = await shareFile(file, `عکس‌های حرکت‌های برنامه‌ی ${t.name} 📷\nاین فایل را ذخیره کن (Save to Files)، بعد در اپ امیری «دریافت از مربی» ← «انتخاب فایل» را بزن.`, 'عکس‌های حرکت‌ها');
-  if (r === 'shared' || r === 'downloaded') { t.sentPids = [...new Set([...(t.sentPids || []), ...list])]; save(); render(); toast(r === 'shared' ? 'عکس‌ها ارسال شد' : 'فایل عکس‌ها ذخیره شد، در تلگرام برای شاگرد بفرست'); }
-  else if (r !== 'cancel') toast('ارسال نشد');
-}
-function codeInput(title, label, act) {
-  openSheet(`<div class="sh"><h3>${title}</h3><button class="ib" data-a="close">${I.x}</button></div><div class="field"><label>${label}</label><textarea class="inp code" id="codeIn" placeholder="AMIRI-…"></textarea></div><button class="btn b-or wide" style="margin-top:12px" data-a="${act}">ثبت</button>`, 'code');
-  try { navigator.clipboard.readText().then(t => { if (/AMIRI-/.test(t) && $('#codeIn') && !$('#codeIn').value) $('#codeIn').value = t; }).catch(() => {}); } catch (e) {}
-}
-function showCode(text, r, title) {
-  if (r === 'shared') { toast('ارسال شد'); return; }
-  openSheet(`<div class="sh"><h3>${title}</h3><button class="ib" data-a="close">${I.x}</button></div><p class="sub" style="line-height:1.9;margin:0 0 10px">${r === 'copied' ? 'پیام کپی شد. در تلگرام یا واتساپ بچسبان و بفرست.' : 'این پیام را کپی کن و در تلگرام یا واتساپ بفرست.'}</p><textarea class="inp code" id="codeOut" readonly>${esc(text)}</textarea><button class="btn b-or wide" style="margin-top:12px" data-a="copyCode">کپی دوباره</button>`, 'show');
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && (e.target.id === 'lgP' || e.target.id === 'lgU')) { const b = document.querySelector('[data-a="login"]'); b && b.click(); } });
+async function saveProgram(t, data) {
+  if (t.progId) await api('PATCH', `/api/collections/programs/records/${t.progId}`, { data });
+  else { const r = await api('POST', '/api/collections/programs/records', { trainee: t.id, coach: ME.id, data }); t.progId = r.id; }
+  t.program = data;
 }
 
 /* ---------- boot ---------- */
-function coachEntry() {
-  return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>ورود مربی</p></div>
-  <div class="field"><label>اسم شما</label><input class="inp" id="nm" placeholder="مثلاً امیررضا علیزاده"></div><button class="btn b-or wide" style="margin-top:14px" data-a="startRole" data-r="coach">${I.coach}شروع</button>`;
-}
-async function fromHash() {
+async function boot() {
+  V.boot = 'loading'; render();
   const hs = decodeURIComponent(location.hash || '');
-  if (/^#coach$/i.test(hs)) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} if (!S.role) $('#app').innerHTML = coachEntry(); else if (S.role === 'trainee') toast('این گوشی برای شاگرد تنظیم شده'); return; }
-  if (!/AMIRI-/.test(hs)) return;
-  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
-  await handleCode(hs);
+  const m = hs.match(/^#login=([a-z0-9_.-]+)\.([A-Za-z0-9]+)$/i);
+  if (m) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+  try {
+    if (m) { setToken(''); await login(m[1], m[2]); return; }
+    if (TOKEN) {
+      try { const j = await api('POST', '/api/collections/users/auth-refresh'); setToken(j.token); ME = j.record; await afterLogin(); return; }
+      catch (e) { if (e.net) throw e; setToken(''); ME = null; }
+    }
+    const st = await api('GET', '/api/amiri/status');
+    V.boot = st.hasCoach ? 'ok' : 'setup'; render();
+  } catch (e) {
+    if (e.net) { V.boot = 'offline'; render(); }
+    else { V.boot = 'ok'; ME = null; render(); toast(e.message); }
+  }
 }
-window.addEventListener('hashchange', fromHash);
-document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.id === 'pinIn') { const b = document.querySelector('[data-a="unlock"]'); b && b.click(); } });
-(async () => {
-  await phLoadAll();
-  render();
-  await fromHash();
-  try { if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js'); } catch (e) {}
-})();
+window.addEventListener('hashchange', () => { if (/#login=/.test(location.hash)) boot(); });
+boot();
+try { if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js'); } catch (e) {}
 </script>
 </body>
 </html>
