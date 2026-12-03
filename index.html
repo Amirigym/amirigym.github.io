@@ -470,11 +470,11 @@ function render() {
 }
 
 function viewLogin() {
-  return `<div class="splash fade"><img src="${LOGO}" alt=""><h1>امیری</h1><p>برنامه‌ی تمرین از طرف مربی</p></div>
+  return `<div class="splash fade"><img src="${LOGO}" alt=""><p style="margin:14px 0 2px;font-size:12.5px">برنامه‌ی تمرین از طرف مربی</p><h1 style="margin:0 0 18px">امیری</h1></div>
   <div class="card fade"><div class="field"><label>نام کاربری</label><input class="inp" id="lgU" dir="ltr" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></div>
   <div class="field" style="margin-top:10px"><label>رمز</label><input class="inp" id="lgP" dir="ltr" type="password" autocomplete="current-password"></div>
   <button class="btn b-or wide" style="margin-top:14px" data-a="login">${I.lock}ورود</button><div class="err" id="lgE"></div></div>
-  <p class="note" style="text-align:center;margin-top:16px">اگر شاگردی، نام کاربری و رمز را از مربی‌ات بگیر.</p>
+  <div class="note" style="text-align:center;margin-top:18px;line-height:2.1">اگر شاگرد هستی، نام کاربری و رمز را از مربی‌ات بگیر.<br>اگر مربی هستی، با نام کاربری و رمز حساب مربی وارد شو.</div>
   <p style="text-align:center;margin-top:28px;font-size:12px;color:var(--dim)">سازنده: مهرزاد</p>`;
 }
 function viewSetup() {
