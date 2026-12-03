@@ -1,0 +1,7 @@
+{
+  "name": "amirgym",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Amiri gym app server (PocketBase)",
+  "scripts": { "start": "node start.js" }
+}
