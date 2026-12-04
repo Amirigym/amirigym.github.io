@@ -422,6 +422,11 @@ label{color:#D3D6DB!important}
 body.picking *,body.picking *::before,body.picking *::after{animation-play-state:paused!important;transition:none!important}
 body.picking #app,body.picking #nav,body.picking #sheet,body.picking #si,body.picking .sheet,body.picking .lgbox{visibility:hidden!important}
 body.picking .nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+
+/* v23: long-press chat bubbles */
+.bub{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s,filter .15s}
+.bub img,.bub a{-webkit-touch-callout:none;-webkit-user-drag:none}
+.bub.held{transform:scale(.96);filter:brightness(.85)}
 </style>
 </head>
 <body>
@@ -671,6 +676,25 @@ function startRealtime() {
   RT.addEventListener('logs', ev => { try { onLog(JSON.parse(ev.data)); } catch (e) {} });
   for (const c of ['programs', 'plans', 'payments', 'health']) RT.addEventListener(c, () => { clearTimeout(RT._t); RT._t = setTimeout(refreshData, 300); });
 }
+/* long-press a chat bubble: delete (own messages, for both sides) / copy text */
+let LP = null, LPfired = 0;
+document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.bub[data-mid]'); if (!b) return; clearTimeout(LP && LP.t); LP = { x: e.clientX, y: e.clientY, t: setTimeout(() => { LPfired = Date.now(); b.classList.add('held'); try { navigator.vibrate && navigator.vibrate(15); } catch (x) {} msgMenu(b.dataset.mid).finally(() => b.classList.remove('held')); }, 480) }; });
+document.addEventListener('pointermove', e => { if (LP && (Math.abs(e.clientX - LP.x) > 10 || Math.abs(e.clientY - LP.y) > 10)) { clearTimeout(LP.t); LP = null; } });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { if (LP) { clearTimeout(LP.t); LP = null; } });
+document.addEventListener('click', e => { if (Date.now() - LPfired < 700 && e.target.closest && e.target.closest('.bub')) { e.preventDefault(); e.stopPropagation(); } }, true);
+document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.bub')) e.preventDefault(); });
+async function msgMenu(id) {
+  const m = CHAT.find(x => x.id === id); if (!m) return;
+  const mine = m.from === ME.id;
+  const items = [...(m.text ? [['copy', 'کپی متن', '📋']] : []), ...(mine ? [['del', m.image ? 'حذف عکس' : m.audio ? 'حذف پیام صوتی' : 'حذف پیام', '🗑️', 'am-red']] : [])];
+  if (!items.length) return;
+  const k = await menu('', items);
+  if (k === 'copy') toast((await copyText(m.text)) ? 'کپی شد ✓' : 'کپی نشد');
+  else if (k === 'del') {
+    if (!(await ask('این پیام برای هر دو طرف پاک شود؟'))) return;
+    await busy(null, async () => { await api('DELETE', `/api/collections/messages/records/${id}`); const i = CHAT.findIndex(x => x.id === id); if (i >= 0) CHAT.splice(i, 1); renderChat(false); toast('پاک شد'); });
+  }
+}
 function onLog(d) {
   const r = d.record;
   if (ME.role === 'coach') { const t = D.trainees.find(x => x.id === r.trainee); if (!t) return; t.logs = t.logs.filter(l => l.id !== r.id); if (d.action !== 'delete') t.logs.push(logOf(r)); }
@@ -678,7 +702,9 @@ function onLog(d) {
   if (!sheetKind && V.view !== 'chat' && !PICKING) render(true);
 }
 function onMessage(d) {
-  const m = d.record; if (d.action !== 'create') return;
+  const m = d.record;
+  if (d.action === 'delete') { const i = CHAT.findIndex(x => x.id === m.id); if (i >= 0) { CHAT.splice(i, 1); renderChat(false); } if (m.to === ME.id && !m.read && D.unread[m.from]) { D.unread[m.from]--; if (!sheetKind && V.view !== 'chat') render(true); else renderNav(); } return; }
+  if (d.action !== 'create') return;
   const peer = m.from === ME.id ? m.to : m.from;
   if (V.view === 'chat' && V.peer === peer) {
     if (!CHAT.some(x => x.id === m.id)) { CHAT.push(m); if (m.to === ME.id) ding(); }
@@ -1117,7 +1143,7 @@ function viewChat() {
 function renderChat(scroll) {
   const box = $('#chatBox'); if (!box || CHAT._loading) return;
   const tm = s => { try { const d = new Date(s.replace(' ', 'T')); return fa(d.toLocaleString('fa-IR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })); } catch (e) { return ''; } };
-  box.innerHTML = CHAT.length ? CHAT.map(m => `<div class="bub ${m.from === ME.id ? 'me' : 'them'}">${m.image ? `<a href="${fileUrl(m, m.image)}" target="_blank"><img src="${fileUrl(m, m.image)}" alt="" loading="lazy"></a>` : ''}${m.audio ? `<audio controls preload="metadata" src="${fileUrl(m, m.audio)}"></audio>` : ''}${m.text ? esc(m.text) : ''}<span class="tm">${tm(m.created)}</span></div>`).join('') : `<p class="note" style="text-align:center">هنوز پیامی نیست. اولین پیام را بفرست.</p>`;
+  box.innerHTML = CHAT.length ? CHAT.map(m => `<div class="bub ${m.from === ME.id ? 'me' : 'them'}" data-mid="${m.id}">${m.image ? `<a href="${fileUrl(m, m.image)}" target="_blank" draggable="false"><img src="${fileUrl(m, m.image)}" alt="" loading="lazy"></a>` : ''}${m.audio ? `<audio controls preload="metadata" src="${fileUrl(m, m.audio)}"></audio>` : ''}${m.text ? esc(m.text) : ''}<span class="tm">${tm(m.created)}</span></div>`).join('') : `<p class="note" style="text-align:center">هنوز پیامی نیست. اولین پیام را بفرست.</p>`;
   if (scroll !== false) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
 }
 async function openChat(peer) {
