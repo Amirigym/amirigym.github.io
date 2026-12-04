@@ -429,9 +429,12 @@ body.picking .nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!im
 .bub.held{transform:scale(.96);filter:brightness(.85)}
 
 /* v24: bottom bars glued to the screen bottom (see fixBottom) */
-.nav,.composer{bottom:var(--bfix,0px)!important}
+.nav,.composer{bottom:0!important}
+#vpx{position:absolute;top:0;left:0;width:1px;height:100vh;height:100dvh;pointer-events:none;visibility:hidden}
+.vpveil{position:fixed;inset:0;z-index:9999;background:rgba(28,30,33,.35);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);opacity:0;transition:opacity .2s;pointer-events:none}
+.vpveil.on{opacity:1}
 /* v24: WhatsApp-style chat */
-.chatbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom) + var(--bfix,0px));max-width:520px;margin:0 auto;display:none;align-items:center;gap:8px;padding:8px 12px;background:#24272C;border-top:1px solid var(--line);z-index:31}
+.chatbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto;display:none;align-items:center;gap:8px;padding:8px 12px;background:#24272C;border-top:1px solid var(--line);z-index:31}
 .chatbar.on{display:flex}
 .chatbar .cb-l{flex:1;min-width:0;border-right:3px solid var(--or);padding-right:9px;font-size:12.5px;color:var(--or);font-weight:800}
 .chatbar .cb-l span{display:block;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1547,21 +1550,34 @@ async function boot() {
 boot();
 try { if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { try { r.update(); } catch (e) {} }); let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done && !draft) { done = true; location.reload(); } }); } } catch (e) {}
 // ===== RULE: bottom menu (and chat composer) always sit on the very bottom of the screen =====
-// iOS home-screen apps sometimes report a viewport shorter than the screen, which lifts position:fixed;bottom:0 bars.
-// This guard measures the real screen bottom and pushes the bars back down. Do not remove.
-function fixBottom() {
-  try {
-    const vv = window.visualViewport; const ih = window.innerHeight;
-    const kb = vv && vv.height < ih * 0.82; // keyboard open: leave as is
-    let gap = 0;
-    if (!kb && isIOS && isStandalone() && screen.height) { const full = (Math.abs(window.orientation || 0) === 90) ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); gap = Math.max(0, Math.round(full - ih)); if (gap > 200) gap = 0; }
-    document.documentElement.style.setProperty('--bfix', (-gap) + 'px');
-  } catch (e) {}
+// iOS home-screen apps have a WebKit bug: after the keyboard closes, the viewport stays shrunk, so
+// position:fixed;bottom:0 bars float too high (and a dead band appears below). Pushing bars down does not
+// work (they get cut). The fix: notice the shrink and force iOS to re-measure the viewport by briefly
+// re-laying-out a full-height element, hidden behind a quick blur. Do not remove.
+let VPMAX = window.innerHeight;
+function inputFocused() { const a = document.activeElement; return !!(a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'file'); }
+function vpTrack() { if (!inputFocused()) VPMAX = Math.max(VPMAX, window.innerHeight); }
+let VPBUSY = false;
+function vpRestore() {
+  if (VPBUSY || inputFocused() || PICKING) return;
+  if (!(isIOS && isStandalone())) return;
+  if (window.innerHeight >= VPMAX - 4) return;
+  VPBUSY = true;
+  const veil = document.createElement('div'); veil.className = 'vpveil'; document.body.appendChild(veil);
+  requestAnimationFrame(() => veil.classList.add('on'));
+  setTimeout(() => {
+    const y = window.scrollY; const r = document.getElementById('vpx');
+    r.style.display = 'none'; void r.offsetHeight; document.body.style.display = 'none'; void document.body.offsetHeight;
+    document.body.style.display = ''; r.style.display = 'block'; void r.offsetHeight; window.scrollTo(0, y);
+  }, 230);
+  setTimeout(() => { veil.classList.remove('on'); }, 380);
+  setTimeout(() => { veil.remove(); VPBUSY = false; vpTrack(); }, 950);
 }
-['resize', 'orientationchange', 'pageshow', 'focusout', 'scroll'].forEach(ev => window.addEventListener(ev, () => requestAnimationFrame(fixBottom), { passive: true }));
-if (window.visualViewport) { visualViewport.addEventListener('resize', fixBottom); visualViewport.addEventListener('scroll', fixBottom); }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fixBottom, 50); });
-setInterval(fixBottom, 1500); fixBottom();
+(() => { const r = document.createElement('div'); r.id = 'vpx'; document.body.appendChild(r); })();
+window.addEventListener('resize', () => { vpTrack(); setTimeout(vpRestore, 140); }, { passive: true });
+document.addEventListener('focusout', () => setTimeout(vpRestore, 140));
+if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(vpRestore, 160));
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(vpRestore, 200); });
 // iOS: after the keyboard closes, fixed elements (bottom menu) can stay lifted — force a re-layout
 document.addEventListener('focusout', () => setTimeout(() => { window.scrollTo(window.scrollX, window.scrollY); document.body.style.minHeight = '100.1%'; requestAnimationFrame(() => document.body.style.minHeight = ''); }, 60));
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (visualViewport.height > window.innerHeight * 0.9) window.scrollTo(window.scrollX, window.scrollY); });
