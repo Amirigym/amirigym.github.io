@@ -111,3 +111,19 @@ routerAdd("POST", "/api/amiri/health-sync", (e) => {
   $app.save(rec);
   return e.json(200, { ok: true, d: d, steps: rec.getInt("steps"), hr: rec.getInt("hr") });
 });
+
+// chat: a reaction may only set the reacting user's own entry
+onRecordUpdateRequest((e) => {
+  if (e.hasSuperuserAuth()) return e.next();
+  const orig = e.record.original();
+  let b = {}, a = {};
+  try { b = JSON.parse(orig.getString("reacts") || "{}") || {}; } catch (x) {}
+  try { a = JSON.parse(e.record.getString("reacts") || "{}") || {}; } catch (x) {}
+  if (typeof b !== "object" || Array.isArray(b)) b = {};
+  if (typeof a !== "object" || Array.isArray(a)) throw new BadRequestError("bad reacts");
+  const me = e.auth ? e.auth.id : "";
+  const keys = {}; Object.keys(b).forEach((k) => keys[k] = 1); Object.keys(a).forEach((k) => keys[k] = 1);
+  for (const k in keys) if (k !== me && JSON.stringify(a[k]) !== JSON.stringify(b[k])) throw new ForbiddenError("فقط واکنش خودت");
+  if (e.record.getString("text") !== orig.getString("text")) e.record.set("edited", true);
+  e.next();
+}, "messages");

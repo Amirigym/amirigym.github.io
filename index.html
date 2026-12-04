@@ -427,6 +427,30 @@ body.picking .nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!im
 .bub{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .15s,filter .15s}
 .bub img,.bub a{-webkit-touch-callout:none;-webkit-user-drag:none}
 .bub.held{transform:scale(.96);filter:brightness(.85)}
+
+/* v24: bottom bars glued to the screen bottom (see fixBottom) */
+.nav,.composer{bottom:var(--bfix,0px)!important}
+/* v24: WhatsApp-style chat */
+.chatbar{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom) + var(--bfix,0px));max-width:520px;margin:0 auto;display:none;align-items:center;gap:8px;padding:8px 12px;background:#24272C;border-top:1px solid var(--line);z-index:31}
+.chatbar.on{display:flex}
+.chatbar .cb-l{flex:1;min-width:0;border-right:3px solid var(--or);padding-right:9px;font-size:12.5px;color:var(--or);font-weight:800}
+.chatbar .cb-l span{display:block;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bub{position:relative}
+.bub .bq{display:block;border-right:3px solid currentColor;background:rgba(0,0,0,.14);border-radius:8px;padding:5px 8px;margin:0 0 6px;font-size:12px;cursor:pointer;opacity:.9}
+.bub .bq b{display:block;font-size:11.5px}
+.bub .bq span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:240px}
+.bub .tk{font-style:normal;margin-right:5px;letter-spacing:-3px;opacity:.7}
+.bub .tk.rd{color:#0b3ea8;opacity:1;font-weight:900}
+.bub.them .tk.rd{color:#6fb1ff}
+.bub.hasrx{margin-bottom:14px}
+.bub .brx{position:absolute;bottom:-14px;left:8px;background:#2A2D33;border:1px solid var(--line);border-radius:12px;padding:1px 6px;font-size:13px;line-height:1.6;display:flex;gap:2px;align-items:center;color:#fff}
+.bub.me .brx{left:auto;right:8px}
+.bub .brx small{font-size:10px;color:var(--muted);margin-right:2px}
+.bub.flash{animation:flashb 1s ease 2}
+@keyframes flashb{50%{filter:brightness(1.45)}}
+#am .am-emo{display:flex;justify-content:space-between;gap:4px;padding:4px 4px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+#am .am-e{width:auto!important;flex:1;justify-content:center!important;padding:8px 0!important;font-size:24px!important;border-radius:12px}
+#am .am-e.on{background:#3A3F47}
 </style>
 </head>
 <body>
@@ -683,14 +707,22 @@ document.addEventListener('pointermove', e => { if (LP && (Math.abs(e.clientX - 
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => { if (LP) { clearTimeout(LP.t); LP = null; } });
 document.addEventListener('click', e => { if (Date.now() - LPfired < 700 && e.target.closest && e.target.closest('.bub')) { e.preventDefault(); e.stopPropagation(); } }, true);
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.bub')) e.preventDefault(); });
+const EMO = ['👍', '❤️', '😂', '😮', '💪', '🔥', '🙏'];
 async function msgMenu(id) {
   const m = CHAT.find(x => x.id === id); if (!m) return;
-  const mine = m.from === ME.id;
-  const items = [...(m.text ? [['copy', 'کپی متن', '📋']] : []), ...(mine ? [['del', m.image ? 'حذف عکس' : m.audio ? 'حذف پیام صوتی' : 'حذف پیام', '🗑️', 'am-red']] : [])];
-  if (!items.length) return;
-  const k = await menu('', items);
-  if (k === 'copy') toast((await copyText(m.text)) ? 'کپی شد ✓' : 'کپی نشد');
-  else if (k === 'del') {
+  const mine = m.from === ME.id; const myR = (m.reacts || {})[ME.id] || '';
+  const top = `<div class="am-emo">${EMO.map(e => `<button class="am-i am-e${myR === e ? ' on' : ''}" data-k="r:${e}">${e}</button>`).join('')}</div>`;
+  const items = [['reply', 'پاسخ', '↩️'], ...(m.text ? [['copy', 'کپی متن', '📋']] : []), ...(mine && m.text ? [['edit', 'ویرایش', '✏️']] : []),
+    ...(mine ? [['delall', 'حذف برای همه', '🗑️', 'am-red']] : []), ['delme', 'حذف برای من', '🧹', 'am-red']];
+  const k = await menu('', items, top);
+  if (!k) return;
+  if (k.startsWith('r:')) { const e = k.slice(2); const reacts = { ...(m.reacts || {}) }; if (reacts[ME.id] === e) delete reacts[ME.id]; else reacts[ME.id] = e;
+    m.reacts = reacts; renderChat(false); api('PATCH', `/api/collections/messages/records/${id}`, { reacts }).then(r => { const i = CHAT.findIndex(x => x.id === id); if (i >= 0) CHAT[i] = r; }).catch(err => toast(err.message)); return; }
+  if (k === 'reply') { CM = { kind: 'reply', id }; chatBar(); $('#chatIn').focus(); }
+  else if (k === 'edit') { CM = { kind: 'edit', id }; chatBar(); const el = $('#chatIn'); el.value = m.text; el.focus(); }
+  else if (k === 'copy') toast((await copyText(m.text)) ? 'کپی شد ✓' : 'کپی نشد');
+  else if (k === 'delme') { hideForMe(id); renderChat(false); toast('از گوشی تو پاک شد'); }
+  else if (k === 'delall') {
     if (!(await ask('این پیام برای هر دو طرف پاک شود؟'))) return;
     await busy(null, async () => { await api('DELETE', `/api/collections/messages/records/${id}`); const i = CHAT.findIndex(x => x.id === id); if (i >= 0) CHAT.splice(i, 1); renderChat(false); toast('پاک شد'); });
   }
@@ -704,6 +736,7 @@ function onLog(d) {
 function onMessage(d) {
   const m = d.record;
   if (d.action === 'delete') { const i = CHAT.findIndex(x => x.id === m.id); if (i >= 0) { CHAT.splice(i, 1); renderChat(false); } if (m.to === ME.id && !m.read && D.unread[m.from]) { D.unread[m.from]--; if (!sheetKind && V.view !== 'chat') render(true); else renderNav(); } return; }
+  if (d.action === 'update') { const i = CHAT.findIndex(x => x.id === m.id); if (i >= 0) { CHAT[i] = m; if (V.view === 'chat') renderChat(false); } return; }
   if (d.action !== 'create') return;
   const peer = m.from === ME.id ? m.to : m.from;
   if (V.view === 'chat' && V.peer === peer) {
@@ -734,10 +767,10 @@ function ask(text, yes = 'حذف', danger = true) {
   return new Promise(r => { $('#dlgT').textContent = text; const y = $('#dlgY'); y.textContent = yes; y.className = 'btn ' + (danger ? 'b-red' : 'b-or'); $('#dlg').classList.add('on');
     y.onclick = () => { $('#dlg').classList.remove('on'); r(true); }; $('#dlgN').onclick = () => { $('#dlg').classList.remove('on'); r(false); }; });
 }
-function menu(title, items) {
+function menu(title, items, top) {
   return new Promise(res => {
     let m = $('#am'); if (!m) { m = document.createElement('div'); m.id = 'am'; document.body.appendChild(m); }
-    m.innerHTML = `<div class="am-bg"></div><div class="am-box">${title ? `<div class="am-t">${title}</div>` : ''}${items.map(([k, l, ic, cls]) => `<button class="am-i ${cls || ''}" data-k="${k}">${ic ? `<span class="am-ic">${ic}</span>` : ''}${l}</button>`).join('')}<button class="am-i am-x" data-k="">انصراف</button></div>`;
+    m.innerHTML = `<div class="am-bg"></div><div class="am-box">${top || ''}${title ? `<div class="am-t">${title}</div>` : ''}${items.map(([k, l, ic, cls]) => `<button class="am-i ${cls || ''}" data-k="${k}">${ic ? `<span class="am-ic">${ic}</span>` : ''}${l}</button>`).join('')}<button class="am-i am-x" data-k="">انصراف</button></div>`;
     requestAnimationFrame(() => m.classList.add('on'));
     m.onclick = ev => { const b = ev.target.closest('.am-i'); if (!b && !ev.target.classList.contains('am-bg')) return; m.classList.remove('on'); setTimeout(() => { m.innerHTML = ''; }, 220); res(b ? b.dataset.k : ''); };
   });
@@ -1138,16 +1171,38 @@ const COMPOSER = () => `<div class="composer" id="composer"><button class="ib" d
 function viewChat() {
   const pu = peerUser();
   return `<div class="top"><button class="ib" data-a="chatBack">${I.back}</button><div class="grow" style="display:flex;align-items:center;gap:10px">${avi(pu, 38)}<div><h1 style="font-size:17px;font-weight:900;margin:0">${esc(pu.name)}</h1><div class="sub">پیام‌ها</div></div></div></div>
-  <div class="chat" id="chatBox"><p class="note" style="text-align:center">در حال بارگذاری…</p></div>${COMPOSER()}`;
+  <div class="chat" id="chatBox"><p class="note" style="text-align:center">در حال بارگذاری…</p></div><div class="chatbar" id="chatBar"></div>${COMPOSER()}`;
+}
+const HIDEK = () => 'amiri-hide-' + (ME ? ME.id : '');
+function hiddenSet() { try { return new Set(JSON.parse(localStorage.getItem(HIDEK()) || '[]')); } catch (e) { return new Set(); } }
+function hideForMe(id) { const h = hiddenSet(); h.add(id); try { localStorage.setItem(HIDEK(), JSON.stringify([...h].slice(-2000))); } catch (e) {} }
+let CM = null; // chat mode: {kind:'reply'|'edit', id}
+const msgSnippet = m => m ? (m.text ? m.text.slice(0, 80) : m.image ? '📷 عکس' : m.audio ? '🎤 پیام صوتی' : '') : 'پیام پاک شده';
+function bubHTML(m, tm) {
+  const mine = m.from === ME.id; const pu = peerUser();
+  const rq = m.reply ? CHAT.find(x => x.id === m.reply) : null;
+  const quote = m.reply ? `<div class="bq" data-a="jumpMsg" data-id="${esc(m.reply)}"><b>${rq ? (rq.from === ME.id ? 'خودت' : esc(pu.name || '')) : ''}</b><span>${esc(msgSnippet(rq))}</span></div>` : '';
+  const rs = m.reacts && typeof m.reacts === 'object' ? Object.values(m.reacts).filter(Boolean) : [];
+  const react = rs.length ? `<div class="brx">${[...new Set(rs)].map(e => esc(e)).join('')}${rs.length > 1 ? `<small>${fa(rs.length)}</small>` : ''}</div>` : '';
+  const tick = mine ? `<i class="tk ${m.read ? 'rd' : ''}">${m.read ? '✓✓' : '✓'}</i>` : '';
+  return `<div class="bub ${mine ? 'me' : 'them'}${rs.length ? ' hasrx' : ''}" data-mid="${m.id}">${quote}${m.image ? `<a href="${fileUrl(m, m.image)}" target="_blank" draggable="false"><img src="${fileUrl(m, m.image)}" alt="" loading="lazy"></a>` : ''}${m.audio ? `<audio controls preload="metadata" src="${fileUrl(m, m.audio)}"></audio>` : ''}${m.text ? `<span class="btx">${esc(m.text)}</span>` : ''}<span class="tm">${m.edited ? 'ویرایش‌شده · ' : ''}${tm(m.created)}${tick}</span>${react}</div>`;
 }
 function renderChat(scroll) {
   const box = $('#chatBox'); if (!box || CHAT._loading) return;
   const tm = s => { try { const d = new Date(s.replace(' ', 'T')); return fa(d.toLocaleString('fa-IR', { month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })); } catch (e) { return ''; } };
-  box.innerHTML = CHAT.length ? CHAT.map(m => `<div class="bub ${m.from === ME.id ? 'me' : 'them'}" data-mid="${m.id}">${m.image ? `<a href="${fileUrl(m, m.image)}" target="_blank" draggable="false"><img src="${fileUrl(m, m.image)}" alt="" loading="lazy"></a>` : ''}${m.audio ? `<audio controls preload="metadata" src="${fileUrl(m, m.audio)}"></audio>` : ''}${m.text ? esc(m.text) : ''}<span class="tm">${tm(m.created)}</span></div>`).join('') : `<p class="note" style="text-align:center">هنوز پیامی نیست. اولین پیام را بفرست.</p>`;
+  const hid = hiddenSet(); const L = CHAT.filter(m => !hid.has(m.id));
+  box.innerHTML = L.length ? L.map(m => bubHTML(m, tm)).join('') : `<p class="note" style="text-align:center">هنوز پیامی نیست. اولین پیام را بفرست.</p>`;
   if (scroll !== false) setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 30);
 }
+function chatBar() {
+  const el = $('#chatBar'); if (!el) return;
+  if (!CM) { el.innerHTML = ''; el.classList.remove('on'); return; }
+  const m = CHAT.find(x => x.id === CM.id);
+  el.innerHTML = `<div class="cb-l">${CM.kind === 'edit' ? '✏️ ویرایش پیام' : '↩️ پاسخ به ' + (m && m.from === ME.id ? 'خودت' : esc(peerUser().name || ''))}<span>${esc(msgSnippet(m))}</span></div><button class="ib" data-a="cmCancel">${I.x}</button>`;
+  el.classList.add('on');
+}
 async function openChat(peer) {
-  if (!peer) return; V._from = V.view; V.view = 'chat'; V.peer = peer; CHAT = []; CHAT._loading = true; render(); window.scrollTo(0, 0);
+  if (!peer) return; V._from = V.view; V.view = 'chat'; V.peer = peer; CHAT = []; CM = null; CHAT._loading = true; render(); window.scrollTo(0, 0);
   try { const f = `(from = "${ME.id}" && to = "${peer}") || (from = "${peer}" && to = "${ME.id}")`;
     const j = await api('GET', '/api/collections/messages/records' + q({ filter: f, sort: '-created', perPage: 200 }));
     CHAT = (j.items || []).reverse(); D.unread[peer] = 0;
@@ -1157,8 +1212,8 @@ async function openChat(peer) {
 }
 async function sendMsg(fields) {
   const fd = new FormData(); fd.append('from', ME.id); fd.append('to', V.peer);
-  if (fields.text) fd.append('text', fields.text); if (fields.image) fd.append('image', fields.image, 'photo.jpg'); if (fields.audio) fd.append('audio', fields.audio, fields.audioName || 'voice.m4a');
-  const m = await api('POST', '/api/collections/messages/records', fd);
+  if (fields.text) fd.append('text', fields.text); if (CM && CM.kind === 'reply') fd.append('reply', CM.id); if (fields.image) fd.append('image', fields.image, 'photo.jpg'); if (fields.audio) fd.append('audio', fields.audio, fields.audioName || 'voice.m4a');
+  const m = await api('POST', '/api/collections/messages/records', fd); if (CM && CM.kind === 'reply') { CM = null; chatBar(); }
   if (V.view === 'chat' && !CHAT.some(x => x.id === m.id)) { CHAT.push(m); renderChat(true); }
   return m;
 }
@@ -1320,7 +1375,11 @@ document.addEventListener('click', async ev => {
     case 'day': V.day = +b.dataset.i; render(true); break;
     case 'chat': openChat(b.dataset.peer); break;
     case 'chatBack': if (ME.role === 'coach' && V._from === 'trainee') go('trainee', { tid: V.peer }); else go(ME.role === 'coach' ? 'inbox' : 'home'); break;
-    case 'chatSend': { const el = $('#chatIn'); const t = el.value.trim(); if (!t) break; await busy(b, async () => { await sendMsg({ text: t }); el.value = ''; }); break; }
+    case 'chatSend': { const el = $('#chatIn'); const t = el.value.trim(); if (!t) break;
+      if (CM && CM.kind === 'edit') { const id = CM.id; await busy(b, async () => { const r = await api('PATCH', `/api/collections/messages/records/${id}`, { text: t }); const i = CHAT.findIndex(x => x.id === id); if (i >= 0) CHAT[i] = r; CM = null; chatBar(); el.value = ''; renderChat(false); toast('ویرایش شد'); }); break; }
+      await busy(b, async () => { await sendMsg({ text: t }); el.value = ''; }); break; }
+    case 'cmCancel': { if (CM && CM.kind === 'edit') $('#chatIn').value = ''; CM = null; chatBar(); break; }
+    case 'jumpMsg': { const t = document.querySelector(`.bub[data-mid="${b.dataset.id}"]`); if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'center' }); t.classList.remove('flash'); void t.offsetWidth; t.classList.add('flash'); } break; }
     case 'chatImg': { const f = await pickFile('image/*'); if (!f) break; await busy(b, async () => { const blob = await shrink(f, 1280, 0.8); await sendMsg({ text: $('#chatIn').value.trim(), image: blob }); $('#chatIn').value = ''; }); break; }
     case 'recStart': recStart(); break;
     case 'recSend': await busy(b, () => recStop(true)); break;
@@ -1487,6 +1546,22 @@ async function boot() {
 }
 boot();
 try { if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) { const had = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { try { r.update(); } catch (e) {} }); let done = false; navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !done && !draft) { done = true; location.reload(); } }); } } catch (e) {}
+// ===== RULE: bottom menu (and chat composer) always sit on the very bottom of the screen =====
+// iOS home-screen apps sometimes report a viewport shorter than the screen, which lifts position:fixed;bottom:0 bars.
+// This guard measures the real screen bottom and pushes the bars back down. Do not remove.
+function fixBottom() {
+  try {
+    const vv = window.visualViewport; const ih = window.innerHeight;
+    const kb = vv && vv.height < ih * 0.82; // keyboard open: leave as is
+    let gap = 0;
+    if (!kb && isIOS && isStandalone() && screen.height) { const full = (Math.abs(window.orientation || 0) === 90) ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height); gap = Math.max(0, Math.round(full - ih)); if (gap > 200) gap = 0; }
+    document.documentElement.style.setProperty('--bfix', (-gap) + 'px');
+  } catch (e) {}
+}
+['resize', 'orientationchange', 'pageshow', 'focusout', 'scroll'].forEach(ev => window.addEventListener(ev, () => requestAnimationFrame(fixBottom), { passive: true }));
+if (window.visualViewport) { visualViewport.addEventListener('resize', fixBottom); visualViewport.addEventListener('scroll', fixBottom); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(fixBottom, 50); });
+setInterval(fixBottom, 1500); fixBottom();
 // iOS: after the keyboard closes, fixed elements (bottom menu) can stay lifted — force a re-layout
 document.addEventListener('focusout', () => setTimeout(() => { window.scrollTo(window.scrollX, window.scrollY); document.body.style.minHeight = '100.1%'; requestAnimationFrame(() => document.body.style.minHeight = ''); }, 60));
 if (window.visualViewport) visualViewport.addEventListener('resize', () => { if (visualViewport.height > window.innerHeight * 0.9) window.scrollTo(window.scrollX, window.scrollY); });
