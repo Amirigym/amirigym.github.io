@@ -70,3 +70,44 @@ onRecordCreateRequest((e) => {
   } catch (err) {}
   e.next();
 }, "pushsubs");
+
+// ---- automatic watch sync (iPhone Shortcuts) ----
+// a trainee creates / renews their personal sync key (shown once in the app)
+routerAdd("POST", "/api/amiri/synckey", (e) => {
+  const u = e.auth;
+  if (!u || u.getString("role") !== "trainee") return e.json(403, { message: "فقط برای شاگرد" });
+  const key = $security.randomStringWithAlphabet(28, "abcdefghijkmnpqrstuvwxyz23456789");
+  u.set("synckey", key);
+  $app.save(u);
+  return e.json(200, { key: key });
+}, $apis.requireAuth("users"));
+
+// the Shortcut posts today's steps / heart rate with that key
+routerAdd("POST", "/api/amiri/health-sync", (e) => {
+  const b = e.requestInfo().body || {};
+  const key = String(b.key || "").trim();
+  if (key.length < 20) return e.json(400, { message: "bad key" });
+  let u;
+  try { u = $app.findFirstRecordByData("users", "synckey", key); } catch (err) { return e.json(404, { message: "key not found" }); }
+  if (!u || u.getString("role") !== "trainee") return e.json(404, { message: "key not found" });
+  const num = (v) => {
+    let s = String(v == null ? "" : v);
+    s = s.replace(/[۰-۹]/g, (c) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(c))).replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
+    s = s.replace(/[٫,]/g, ".").replace(/[^0-9.]/g, "");
+    const n = parseFloat(s); return isNaN(n) ? 0 : Math.round(n);
+  };
+  const steps = num(b.steps), hr = num(b.hr);
+  let d = String(b.d || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) d = new Date(Date.now() + 3.5 * 3600 * 1000).toISOString().slice(0, 10); // Tehran date
+  let rec = null;
+  try { rec = $app.findFirstRecordByFilter("health", "trainee = {:t} && d = {:d}", { t: u.id, d: d }); } catch (err) { rec = null; }
+  if (!rec) {
+    rec = new Record($app.findCollectionByNameOrId("health"));
+    rec.set("trainee", u.id); rec.set("coach", u.getString("coach")); rec.set("d", d);
+  }
+  if (steps > 0 && steps < 200000) rec.set("steps", steps);
+  if (hr > 20 && hr < 250) rec.set("hr", hr);
+  if (!rec.getString("note")) rec.set("note", "⌚ ساعت");
+  $app.save(rec);
+  return e.json(200, { ok: true, d: d, steps: rec.getInt("steps"), hr: rec.getInt("hr") });
+});

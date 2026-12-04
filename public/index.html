@@ -407,6 +407,16 @@ label{color:#D3D6DB!important}
 .pgrid .pg-add{aspect-ratio:1;border:2px dashed #3E424A!important;border-radius:12px;align-items:center;justify-content:center;color:var(--or)}
 .pgrid .pg-add svg{width:28px;height:28px}
 .pgrid .pg-add span{color:var(--or);font-weight:800}
+
+/* v21: cover cropper + watch sync steps */
+.cropf{position:relative;width:100%;aspect-ratio:2.6;overflow:hidden;border-radius:14px;background:#111;touch-action:none;cursor:grab}
+.cropf img{position:absolute;top:0;left:0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none;transform-origin:0 0}
+.cropg{position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 2px rgba(255,255,255,.5);border-radius:14px;background:linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) 33.3% 0/1px 100% no-repeat,linear-gradient(rgba(255,255,255,.18),rgba(255,255,255,.18)) 66.6% 0/1px 100% no-repeat}
+.cropz{direction:ltr;display:flex;align-items:center;gap:10px;margin-top:12px;color:var(--muted);font-size:20px}
+.cropz input{flex:1;accent-color:var(--or)}
+.steps{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:10px}
+.steps li{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:2}
+.steps li>b{flex:none;width:24px;height:24px;border-radius:8px;background:var(--ordk);color:var(--or2);display:grid;place-items:center;margin-top:4px}
 </style>
 </head>
 <body>
@@ -666,7 +676,7 @@ function closeSheet() { sheetKind = null; $('#scrim').classList.remove('on'); co
 async function tryCloseSheet() { if (sheetKind === 'editor') { if (await ask('تغییرات ذخیره نشده از بین می‌رود. بستن؟', 'بستن')) { draft = null; closeSheet(); } else $('#sheet').style.transform = ''; } else closeSheet(); }
 $('#scrim').onclick = () => tryCloseSheet();
 (() => { const s = $('#sheet'); let y0 = null, dy = 0, ok = false;
-  s.addEventListener('touchstart', e => { ok = s.scrollTop <= 0; y0 = e.touches[0].clientY; dy = 0; s.style.transition = 'none'; }, { passive: true });
+  s.addEventListener('touchstart', e => { ok = s.scrollTop <= 0 && !(e.target.closest && e.target.closest('.cropf,input[type=range]')); y0 = e.touches[0].clientY; dy = 0; s.style.transition = 'none'; }, { passive: true });
   s.addEventListener('touchmove', e => { if (!ok || y0 === null) return; dy = e.touches[0].clientY - y0; if (dy > 0) { s.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); } else if (dy < -5) ok = false; }, { passive: false });
   s.addEventListener('touchend', () => { s.style.transition = ''; if (ok && dy > 110) tryCloseSheet(); else s.style.transform = ''; y0 = null; dy = 0; });
 })();
@@ -854,7 +864,7 @@ function viewProfile() {
   const u = userView(ME); const tr = ME.role === 'trainee';
   let h = profHeader(u, (tr ? 'شاگرد' : 'مربی') + ' · <span dir="ltr">' + esc(ME.username) + '</span>', true);
   h += (tr ? bodyStats(u) : '') + `<button class="btn b-gh wide" data-a="editProfile">${I.edit}ویرایش اطلاعات</button>`;
-  if (tr) h += `<div class="sec"><h3>ضربان قلب و قدم</h3></div>` + healthBlock(D.health, true) + `<div class="sec"><h3>وضعیت مالی</h3></div>` + moneyBlock(D.pays, false);
+  if (tr) h += `<div class="sec"><h3>ضربان قلب و قدم</h3></div>` + healthBlock(D.health, true) + `<button class="btn b-gh wide" style="margin-top:8px" data-a="watchSync">⌚ ثبت خودکار از ساعت</button>` + `<div class="sec"><h3>وضعیت مالی</h3></div>` + moneyBlock(D.pays, false);
   h += `<div class="sec"><h3>رنگ اپ</h3></div><div class="card"><div class="swatches">${THEMES.map(([c, n]) => `<button class="sw ${(ME.theme || '#3B8BFF').toLowerCase() === c.toLowerCase() ? 'on' : ''}" style="background:${c}" data-a="theme" data-c="${c}" aria-label="${n}"></button>`).join('')}</div></div>`;
   h += `<div class="sec"><h3>تنظیمات</h3></div><div class="card"><div class="nm">تغییر رمز</div><div class="field" style="margin-top:8px"><label>رمز فعلی</label><input class="inp" id="pwOld" dir="ltr" type="password"></div><div class="field" style="margin-top:8px"><label>رمز جدید (حداقل ۸ حرف)</label><input class="inp" id="pwNew" dir="ltr" type="password"></div><button class="btn b-gh wide" style="margin-top:10px" data-a="changePw">${I.lock}تغییر رمز</button></div>`;
   if (!tr) h += `<a class="btn b-gh wide" style="margin-top:10px" href="${API || location.origin}/_/" target="_blank">پنل مدیریت سرور (پشتیبان‌گیری)</a>`;
@@ -868,7 +878,7 @@ function healthBlock(list, editable) {
   const last14 = Array.from({ length: 14 }, (_, i) => daysAgo(13 - i)).map(d => L.find(x => x.d === d) || { d, steps: 0 });
   const mx = Math.max(1, ...last14.map(x => +x.steps || 0));
   let h = `<div class="card">`;
-  if (editable) h += `<div class="g4i" style="grid-template-columns:1fr 1fr"><div class="field"><label>قدم امروز</label><input class="inp" id="hsS" inputmode="numeric" value="${esc(fa(td ? td.steps || '' : ''))}"></div><div class="field"><label>ضربان قلب (در دقیقه)</label><input class="inp" id="hsH" inputmode="numeric" value="${esc(fa(td ? td.hr || '' : ''))}"></div></div><button class="btn b-or wide" style="margin-top:10px" data-a="saveHealth">ثبت امروز</button><p class="note" style="margin:8px 0 0">عددها را از اپ Health یا ساعتت ببین و اینجا بنویس. فقط تو و مربی می‌بینید.</p>`;
+  if (editable) h += `<div class="g4i" style="grid-template-columns:1fr 1fr"><div class="field"><label>قدم امروز</label><input class="inp" id="hsS" inputmode="numeric" value="${esc(fa(td ? td.steps || '' : ''))}"></div><div class="field"><label>ضربان قلب (در دقیقه)</label><input class="inp" id="hsH" inputmode="numeric" value="${esc(fa(td ? td.hr || '' : ''))}"></div></div><button class="btn b-or wide" style="margin-top:10px" data-a="saveHealth">ثبت امروز</button><p class="note" style="margin:8px 0 0">با «ثبت خودکار از ساعت» هر روز خودش پر می‌شود؛ یا دستی بنویس. فقط تو و مربی می‌بینید.</p>`;
   h += `<div class="hbar">${last14.map(x => `<i style="height:${Math.round((+x.steps || 0) / mx * 100)}%"></i>`).join('')}</div><div class="sub" style="text-align:center">قدم‌های ۱۴ روز اخیر</div>`;
   h += L.length ? L.slice(0, 7).map(x => `<div class="hr"><span>${faDate(x.d)}</span><span>${x.steps ? fa(x.steps) + ' قدم' : '–'} · ${x.hr ? fa(x.hr) + ' ❤️' : '–'}</span></div>`).join('') : `<p class="note" style="margin:8px 0 0;text-align:center">هنوز چیزی ثبت نشده.</p>`;
   return h + `</div>`;
@@ -958,6 +968,54 @@ function photoSheet(id) {
   ${used ? `<p class="sub" style="margin:8px 0 0">در ${fa(used)} حرکتِ برنامه‌ها استفاده شده.</p>` : ''}
   <button class="btn b-or wide" style="margin-top:12px" data-a="phSave" data-id="${id}">ذخیره‌ی اسم</button>
   <div style="display:flex;gap:10px;margin-top:10px"><button class="btn b-gh" style="flex:1" data-a="phRepl" data-id="${id}">${I.cam}عوض کردن عکس</button><button class="btn b-red" style="flex:1" data-a="phDel" data-id="${id}">${I.trash}حذف</button></div>`, 'photo');
+}
+/* ---- cover cropper: drag to move, slider to zoom ---- */
+let CROP = null;
+function coverCrop(src) {
+  openSheet(`<div class="sh"><h3>جای عکس سربرگ</h3><button class="ib" data-a="close">${I.x}</button></div>
+  <p class="sub" style="margin:0 0 10px">عکس را با انگشت بکش تا همان قسمتی که می‌خواهی در کادر بیفتد.</p>
+  <div class="cropf" id="cropf"><img id="cropi" alt="" draggable="false"><div class="cropg"></div></div>
+  <div class="cropz"><span>−</span><input type="range" id="cropz" min="1" max="3" step="0.01" value="1"><span>+</span></div>
+  <button class="btn b-or wide" style="margin-top:12px" data-a="cropSave">ذخیره</button>`, 'crop');
+  const f = $('#cropf'), im = $('#cropi'); im.crossOrigin = 'anonymous';
+  CROP = { x: 0, y: 0, z: 1, s0: 1, iw: 0, ih: 0, im };
+  const fw = () => f.clientWidth, fh = () => f.clientHeight;
+  const clamp = () => { const w = CROP.iw * CROP.s0 * CROP.z, h = CROP.ih * CROP.s0 * CROP.z; CROP.x = Math.min(0, Math.max(fw() - w, CROP.x)); CROP.y = Math.min(0, Math.max(fh() - h, CROP.y)); };
+  const draw = () => { clamp(); im.style.width = (CROP.iw * CROP.s0 * CROP.z) + 'px'; im.style.transform = `translate(${CROP.x}px,${CROP.y}px)`; };
+  im.onload = () => { CROP.iw = im.naturalWidth; CROP.ih = im.naturalHeight; CROP.s0 = Math.max(fw() / CROP.iw, fh() / CROP.ih); CROP.x = (fw() - CROP.iw * CROP.s0) / 2; CROP.y = (fh() - CROP.ih * CROP.s0) / 2; draw(); };
+  im.src = src;
+  let drag = null;
+  f.addEventListener('pointerdown', e => { drag = { x: e.clientX, y: e.clientY, ox: CROP.x, oy: CROP.y }; f.setPointerCapture(e.pointerId); e.preventDefault(); });
+  f.addEventListener('pointermove', e => { if (!drag) return; CROP.x = drag.ox + e.clientX - drag.x; CROP.y = drag.oy + e.clientY - drag.y; draw(); });
+  const up = () => { drag = null; }; f.addEventListener('pointerup', up); f.addEventListener('pointercancel', up);
+  $('#cropz').addEventListener('input', e => { const z = +e.target.value, cx = fw() / 2, cy = fh() / 2; CROP.x = cx - (cx - CROP.x) * z / CROP.z; CROP.y = cy - (cy - CROP.y) * z / CROP.z; CROP.z = z; draw(); });
+}
+function cropBlob() {
+  return new Promise((res, rej) => { const f = $('#cropf'); const k = CROP.s0 * CROP.z; const W = 1400, H = Math.round(1400 * f.clientHeight / f.clientWidth);
+    const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); g.fillStyle = '#111'; g.fillRect(0, 0, W, H);
+    try { g.drawImage(CROP.im, -CROP.x / k, -CROP.y / k, f.clientWidth / k, f.clientHeight / k, 0, 0, W, H); } catch (e) { return rej(new Error('این عکس را نمی‌شود جابجا کرد؛ عکس جدید انتخاب کن.')); }
+    try { c.toBlob(b => b ? res(b) : rej(new Error('ذخیره نشد')), 'image/jpeg', .86); } catch (e) { rej(new Error('این عکس را نمی‌شود جابجا کرد؛ عکس جدید انتخاب کن.')); } });
+}
+/* ---- automatic watch sync via iPhone Shortcuts ---- */
+function watchSheet() {
+  const key = (() => { try { return localStorage.getItem('amiri-synckey') || ''; } catch (e) { return ''; } })();
+  const url = (API || location.origin) + '/api/amiri/health-sync';
+  const row = (l, v) => `<div class="copyrow"><small>${l}</small><span dir="ltr" style="font-size:12px;word-break:break-all">${esc(v)}</span><button class="btn b-gh" style="padding:7px 12px" data-a="copyOne" data-v="${esc(v)}">کپی</button></div>`;
+  const st = (n, t) => `<li><b>${fa(n)}</b><div>${t}</div></li>`;
+  openSheet(`<div class="sh"><h3>⌚ ثبت خودکار از ساعت</h3><button class="ib" data-a="close">${I.x}</button></div>
+  <p class="sub" style="line-height:2;margin:0 0 10px">ساعت هوشمند (Apple Watch یا ساعت‌هایی که به برنامه‌ی Health آیفون وصل‌اند) ضربان و قدم را در Health ذخیره می‌کند. با یک میان‌بر (Shortcut) آیفون هر روز خودکار به اپ فرستاده می‌شود؛ فقط یک بار باید بسازی.</p>
+  ${key ? row('آدرس', url) + row('کد اتصال تو', key) + `<button class="lnk" style="margin:4px 0 8px" data-a="syncKey">ساختن کد جدید</button>` : `<button class="btn b-or wide" data-a="syncKey">ساختن کد اتصال</button>`}
+  <ol class="steps">
+  ${st(1, 'برنامه‌ی <b>Shortcuts</b> آیفون را باز کن، پایین <b>Shortcuts</b> را بزن، بالا <b>+</b> را بزن.')}
+  ${st(2, 'پایین <b>Search Actions</b> بزن، بنویس <b dir="ltr">Find Health Samples</b> و انتخابش کن. روی <b>All Health Samples</b> بزن ← <b>Steps</b>. بعد <b>Add Filter</b> ← <b>Start Date</b> ← <b>is today</b>.')}
+  ${st(3, 'دوباره Search Actions ← <b dir="ltr">Calculate Statistics</b>. روی <b>Average</b> بزن و <b>Sum</b> را انتخاب کن.')}
+  ${st(4, 'باز <b dir="ltr">Find Health Samples</b> اضافه کن، این بار <b>Heart Rate</b> و فیلتر <b>Start Date ← is today</b>.')}
+  ${st(5, 'باز <b dir="ltr">Calculate Statistics</b> اضافه کن و روی <b>Average</b> بگذار.')}
+  ${st(6, 'Search Actions ← <b dir="ltr">Get Contents of URL</b>. روی URL بزن و «آدرس» بالا را بچسبان. روی فلش <b>›</b> بزن: Method را <b>POST</b> کن، Request Body را <b>JSON</b>.')}
+  ${st(7, 'سه بار <b>Add new field</b> بزن:<br>• <b>Text</b>: اسم <b dir="ltr">key</b> ، مقدار = «کد اتصال تو»<br>• <b>Number</b>: اسم <b dir="ltr">steps</b> ، مقدار = روی جای خالی بزن ← <b>Select Variable</b> ← اولین <b>Statistics</b><br>• <b>Number</b>: اسم <b dir="ltr">hr</b> ، مقدار = <b>Select Variable</b> ← دومین <b>Statistics</b>')}
+  ${st(8, 'بالا اسم میان‌بر را «امیری» بگذار و <b>Done</b> بزن. یک بار رویش بزن تا اجرا شود؛ اگر اجازه‌ی Health خواست <b>Allow</b> بزن. چند ثانیه بعد عدد امروز اینجا دیده می‌شود.')}
+  ${st(9, 'برای خودکار شدن: پایین <b>Automation</b> ← <b>+</b> ← <b>Time of Day</b> ← ساعت <b>23:30</b>، <b>Daily</b>، و <b>Run Immediately</b> ← <b>Next</b> ← میان‌بر «امیری». اگر خواستی برای ۱۳:۰۰ و ۱۸:۰۰ هم همین را بساز.')}
+  </ol>`, 'watch');
 }
 function viewTemplates() {
   const T = D.templates;
@@ -1173,7 +1231,18 @@ document.addEventListener('click', async ev => {
       await busy(b, async () => { try { await api('POST', '/api/collections/users/records', { name: n, username: u, password: p, passwordConfirm: p, role: 'coach' }); V.hasCoach = true; V.who = 'coach'; await login(u, p);
         if (typeof SEED !== 'undefined' && !D.templates.length) { try { const d = withIds(SEED); const r = await api('POST', '/api/collections/templates/records', { coach: ME.id, title: SEED.title || 'برنامه نمونه', data: d }); D.templates.push({ ...d, id: r.id, title: r.title }); } catch (e) {} }
       } catch (e) { E(e.message); } }); break; }
-    case 'obAvatar': case 'pickAvatar': case 'pickCover': {
+    case 'pickCover': {
+      let k = 'new';
+      if (ME.cover) k = await menu('عکس سربرگ', [['new', 'عکس جدید', '📷'], ['adj', 'جابجا کردن عکس فعلی', '↕️'], ['del', 'حذف عکس سربرگ', '🗑️', 'am-red']]);
+      if (k === 'new') { const f = await pickFile('image/*'); if (f) coverCrop(URL.createObjectURL(f)); }
+      else if (k === 'adj') coverCrop(fileUrl(ME, ME.cover));
+      else if (k === 'del') await busy(null, async () => { ME = await api('PATCH', `/api/collections/users/records/${ME.id}`, { cover: null }); render(true); toast('حذف شد'); });
+      break; }
+    case 'cropSave': await busy(b, async () => { const blob = await cropBlob(); await uploadMe({ cover: blob }); closeSheet(); render(true); toast('ذخیره شد ✓'); }); break;
+    case 'watchSync': watchSheet(); break;
+    case 'syncKey': { if (localStorage.getItem('amiri-synckey') && !(await ask('کد قبلی از کار می‌افتد و باید در میان‌بر (Shortcut) کد جدید را بگذاری. ادامه؟', 'کد جدید', false))) break;
+      await busy(b, async () => { const r = await api('POST', '/api/amiri/synckey', {}); try { localStorage.setItem('amiri-synckey', r.key); } catch (e) {} watchSheet(); }); break; }
+    case 'obAvatar': case 'pickAvatar': {
       const f = await pickFile('image/*'); if (!f) break;
       await busy(b, async () => { const blob = await shrink(f, a === 'pickCover' ? 1400 : 600, .82);
         if (a === 'obAvatar') { OB.avatar = blob; const v = id => { const e = $(id); return e ? e.value : ''; }; const keep = { n: v('#obN'), a: v('#obA'), h: v('#obH'), w: v('#obW') }; render(true); [['#obN', keep.n], ['#obA', keep.a], ['#obH', keep.h], ['#obW', keep.w]].forEach(([id, x]) => { const e = $(id); if (e) e.value = x; }); }
