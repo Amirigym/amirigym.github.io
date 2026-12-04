@@ -257,6 +257,19 @@ label{color:#D3D6DB!important}
 .ring circle.fg{stroke:var(--or)}
 .bigin{border-color:color-mix(in srgb,var(--or) 40%,transparent)!important}
 .ex.done{border-color:color-mix(in srgb,var(--or) 50%,transparent)!important}
+
+.noimg{position:absolute;inset:0;padding-bottom:10px;background:#33373D;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:#8B9099}
+.noimg svg{width:40%;height:40%;max-width:26px;max-height:26px}
+.noimg small{font-size:9.5px;font-weight:700}
+.phav{width:100%;height:100%;background:#3A3E45;display:grid;place-items:center;color:#8B9099}
+.phav svg{width:62%;height:62%}
+.prof .cv.empty{background:#2A2D32 repeating-linear-gradient(135deg,rgba(255,255,255,.03) 0 12px,transparent 12px 24px);display:flex;align-items:center;justify-content:center}
+.cvadd{display:flex;flex-direction:column;align-items:center;gap:6px;color:#A3A8B0;font-size:13px;font-weight:700;padding:14px 22px;border:2px dashed #4A4F57;border-radius:16px}
+.cvadd svg{width:28px;height:28px}
+.pa .cam{position:absolute;bottom:2px;left:2px;width:28px;height:28px;border-radius:50%;background:var(--or);color:#0E1420;display:grid;place-items:center;border:2px solid var(--bg)}
+.pa .cam svg{width:15px;height:15px}
+.prof .pa{overflow:visible!important}
+.prof .pa>img,.prof .pa>.phav{border-radius:50%;overflow:hidden;width:100%;height:100%}
 </style>
 </head>
 <body>
@@ -350,12 +363,12 @@ function shrink(file, max = 900, q = 0.72) {
 }
 function pickFile(accept, capture) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (capture) i.capture = capture; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res(i.files[0] || null); i.remove(); }; i.click(); }); }
 function thumbOf(ex) {
-  if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="miss">بدون<br>عکس</span>`;
+  if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
   if (ex.photo) return `<img src="${esc(ex.photo)}" alt="">`;
-  const k = keysOf(ex)[0]; if (!k) return I.dumb;
+  const k = keysOf(ex)[0]; if (!k) return `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
   if (VIDEOS[k.key]) return `<video src="${VIDEOS[k.key]}" muted playsinline preload="metadata"></video>`;
   if (PHOTOS[k.key]) return `<img src="${PHOTOS[k.key][1]}" alt="" loading="lazy">`;
-  return I.dumb;
+  return `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
 }
 function mediaOf(ex) {
   let h = '';
@@ -516,7 +529,8 @@ function ask(text, yes = 'حذف', danger = true) {
 }
 async function busy(btn, fn) { if (btn) { if (btn._busy) return; btn._busy = 1; btn.style.opacity = .55; } try { return await fn(); } catch (e) { toast(e.message || 'خطا'); } finally { if (btn) { btn._busy = 0; btn.style.opacity = ''; } } }
 const badge = n => n ? `<span class="badge">${fa(n)}</span>` : '';
-const avi = (u, s = 40) => `<span class="avi" style="width:${s}px;height:${s}px;font-size:${Math.round(s / 3)}px">${u && u.avatar ? `<img src="${u.avatar}" alt="">` : esc(initials((u && u.name) || '؟'))}</span>`;
+const PERSON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.5" r="4.5"/><path d="M3 21.5c0-4.7 4-7.5 9-7.5s9 2.8 9 7.5z"/></svg>';
+const avi = (u, s = 40) => `<span class="avi" style="width:${s}px;height:${s}px">${u && u.avatar ? `<img src="${u.avatar}" alt="">` : `<span class="phav">${PERSON}</span>`}</span>`;
 function animTap(el) { const a = el.dataset.anim; if (!a) return; const t = el.querySelector('.pic') || el.querySelector('svg') || el; t.classList.remove('go-' + a); void t.offsetWidth; t.classList.add('go-' + a); }
 document.addEventListener('click', e => { const el = e.target.closest('[data-anim]'); if (el) animTap(el); }, true);
 
@@ -617,8 +631,8 @@ function viewOnboard() {
 
 /* ---- profile ---- */
 function profHeader(u, sub, editable) {
-  return `<div class="prof"><div class="cv" style="${u.cover ? `background-image:url('${u.cover}')` : ''}">${editable ? `<button class="ib" data-a="pickCover" style="position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;background:rgba(0,0,0,.45)">${I.cam}</button>` : ''}</div>
-    <div class="pa" ${editable ? 'data-a="pickAvatar"' : ''}>${u.avatar ? `<img src="${u.avatar}" alt="">` : esc(initials(u.name || ''))}</div>
+  return `<div class="prof"><div class="cv ${u.cover ? '' : 'empty'}" ${editable ? 'data-a="pickCover"' : ''} style="${u.cover ? `background-image:url('${u.cover}')` : ''}">${editable ? (u.cover ? `<span class="ib" style="position:absolute;top:calc(12px + env(safe-area-inset-top));left:12px;background:rgba(0,0,0,.45)">${I.cam}</span>` : `<span class="cvadd">${I.cam}افزودن عکس سربرگ</span>`) : ''}</div>
+    <div class="pa" ${editable ? 'data-a="pickAvatar"' : ''}>${u.avatar ? `<img src="${u.avatar}" alt="">` : `<span class="phav">${PERSON}</span>`}${editable ? `<span class="cam">${I.cam}</span>` : ''}</div>
     <div class="pn"><h2>${esc(u.name || '')}</h2><p>${sub}</p></div></div>`;
 }
 function bodyStats(u) { return `<div class="g4" style="grid-template-columns:repeat(3,1fr)"><div class="cell"><b>${fa(u.age || '–')}</b><span>سن</span></div><div class="cell"><b>${fa(u.height || '–')}</b><span>قد</span></div><div class="cell"><b>${fa(u.weight || '–')}</b><span>وزن</span></div></div>`; }
@@ -681,8 +695,8 @@ const TTABS = [['prog', 'برنامه'], ['logs', 'ثبت‌ها'], ['prog2', '�
 function viewTrainee() {
   const t = curT(); if (!t) { V.view = 'home'; return viewCoachHome(); }
   const ov = 'position:absolute;top:calc(12px + env(safe-area-inset-top));';
-  let h = `<div class="prof"><div class="cv" style="${t.cover ? `background-image:url('${t.cover}')` : ''}"><button class="ib" data-a="home" style="${ov}right:12px;background:rgba(0,0,0,.45)">${I.back}</button><div style="${ov}left:12px;display:flex;gap:8px"><button class="ib" data-a="chat" data-peer="${t.id}" style="background:rgba(0,0,0,.45);position:relative">💬${D.unread[t.id] ? `<span class="badge" style="position:absolute;top:-6px;left:-6px;margin:0">${fa(D.unread[t.id])}</span>` : ''}</button><button class="ib" data-a="editT" style="background:rgba(0,0,0,.45)">${I.edit}</button></div></div>
-    <div class="pa">${t.avatar ? `<img src="${t.avatar}" alt="">` : esc(initials(t.name))}</div><div class="pn"><h2>${esc(t.name)}</h2><p>${t.goal ? esc(t.goal) : 'شاگرد'} · <span dir="ltr">${esc(t.username)}</span></p></div></div>`;
+  let h = `<div class="prof"><div class="cv ${t.cover ? '' : 'empty'}" style="${t.cover ? `background-image:url('${t.cover}')` : ''}"><button class="ib" data-a="home" style="${ov}right:12px;background:rgba(0,0,0,.45)">${I.back}</button><div style="${ov}left:12px;display:flex;gap:8px"><button class="ib" data-a="chat" data-peer="${t.id}" style="background:rgba(0,0,0,.45);position:relative">💬${D.unread[t.id] ? `<span class="badge" style="position:absolute;top:-6px;left:-6px;margin:0">${fa(D.unread[t.id])}</span>` : ''}</button><button class="ib" data-a="editT" style="background:rgba(0,0,0,.45)">${I.edit}</button></div></div>
+    <div class="pa">${t.avatar ? `<img src="${t.avatar}" alt="">` : `<span class="phav">${PERSON}</span>`}</div><div class="pn"><h2>${esc(t.name)}</h2><p>${t.goal ? esc(t.goal) : 'شاگرد'} · <span dir="ltr">${esc(t.username)}</span></p></div></div>`;
   h += bodyStats(t) + `<div class="tabs">${TTABS.map(([k, l]) => `<button class="tab ${V.ttab === k ? 'on' : ''}" data-a="ttab" data-t="${k}">${l}</button>`).join('')}</div>`;
   if (V.ttab === 'prog') {
     if (!t.program) h += `<div class="empty"><h3>برنامه‌ای ندارد</h3><p>از برنامه‌های آماده انتخاب کن یا یک برنامه‌ی تازه بنویس. به محض ذخیره، در اپ شاگرد دیده می‌شود.</p><div style="display:flex;gap:8px;justify-content:center"><button class="btn b-or" data-a="assignTpl">برنامه‌ی آماده</button><button class="btn b-gh" data-a="newProg">برنامه‌ی خالی</button></div></div>`;
