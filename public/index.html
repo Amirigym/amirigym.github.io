@@ -980,7 +980,6 @@ function viewProfile() {
     <div class="field" style="margin-top:8px"><label>رمز جدید (حداقل ۸ حرف)</label><input class="inp" id="pwNew" dir="ltr" type="password" autocomplete="new-password"></div>
     <button class="btn b-gh wide" style="margin-top:10px" data-a="changePw">${I.lock}تغییر رمز</button></div>`;
   if (!tr) h += `<button class="btn b-gh wide" style="margin-top:10px" data-a="toChooser">🏠 صفحه‌ی اول (مربی / شاگرد) — بدون خروج</button>`;
-  if (!tr) h += `<a class="btn b-gh wide" style="margin-top:10px" href="${API || location.origin}/_/" target="_blank">پنل مدیریت سرور (پشتیبان‌گیری)</a>`;
   h += `<button class="btn b-red wide" style="margin-top:10px" data-a="logout">خروج از حساب</button><p style="text-align:center;margin-top:18px;font-size:12px;color:var(--dim)">سازنده: مهرزاد</p>`;
   return h;
 }
