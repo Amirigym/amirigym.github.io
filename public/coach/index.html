@@ -417,6 +417,11 @@ label{color:#D3D6DB!important}
 .steps{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:10px}
 .steps li{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:2}
 .steps li>b{flex:none;width:24px;height:24px;border-radius:8px;background:var(--ordk);color:var(--or2);display:grid;place-items:center;margin-top:4px}
+
+/* v22: freeze the app while the camera / photo picker is open (iOS black camera fix) */
+body.picking *,body.picking *::before,body.picking *::after{animation-play-state:paused!important;transition:none!important}
+body.picking #app,body.picking #nav,body.picking #sheet,body.picking #si,body.picking .sheet,body.picking .lgbox{visibility:hidden!important}
+body.picking .nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 </style>
 </head>
 <body>
@@ -505,12 +510,30 @@ function keysOf(ex) { if (ex.keys && ex.keys.length) return ex.keys.map(k => ({ 
 /* ---------- coach photos (server) ---------- */
 const PH = {};
 function shrink(file, max = 900, q = 0.72) {
-  return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image();
+  return new Promise((res, rej) => { const u = URL.createObjectURL(file); const im = new Image(); im.decoding = 'async';
     im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error('img')), 'image/jpeg', q); };
     im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u; });
 }
-function pickFiles(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = true; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res([...i.files]); i.remove(); }; i.click(); }); }
-function pickFile(accept, capture) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (capture) i.capture = capture; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res(i.files[0] || null); i.remove(); }; i.click(); }); }
+/* file / camera picker. While the iOS camera or photo picker is open, everything in the app is paused and hidden:
+   on a home-screen web app the camera runs in the same process, and our animations made it slow and black. */
+let PICKING = false;
+function pickStart() { PICKING = true; document.body.classList.add('picking'); }
+function pickEnd() { if (!PICKING) return; PICKING = false; document.body.classList.remove('picking'); }
+function openPicker(accept, multiple, capture) {
+  return new Promise(res => {
+    const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (multiple) i.multiple = true; if (capture) i.capture = capture;
+    i.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0'; document.body.appendChild(i);
+    let done = false; const fin = files => { if (done) return; done = true; pickEnd(); window.removeEventListener('focus', onF); document.removeEventListener('visibilitychange', onV); setTimeout(() => i.remove(), 1000); res(files); };
+    const later = () => setTimeout(() => { if (!done && !(i.files && i.files.length)) fin([]); }, 5000);
+    const onF = () => later(); const onV = () => { if (!document.hidden) later(); };
+    i.onchange = () => fin([...(i.files || [])]); i.addEventListener('cancel', () => fin([]));
+    pickStart(); setTimeout(() => { window.addEventListener('focus', onF); document.addEventListener('visibilitychange', onV); }, 800);
+    setTimeout(() => fin([]), 10 * 60 * 1000);
+    i.click();
+  });
+}
+function pickFiles(accept) { return openPicker(accept, true); }
+function pickFile(accept, capture) { return openPicker(accept, false, capture).then(f => f[0] || null); }
 function thumbOf(ex) {
   if (ex.nophoto) return `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
   if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
@@ -652,7 +675,7 @@ function onLog(d) {
   const r = d.record;
   if (ME.role === 'coach') { const t = D.trainees.find(x => x.id === r.trainee); if (!t) return; t.logs = t.logs.filter(l => l.id !== r.id); if (d.action !== 'delete') t.logs.push(logOf(r)); }
   else { if (r.trainee !== ME.id) return; D.logs = D.logs.filter(l => l.id !== r.id); if (d.action !== 'delete') D.logs.push(logOf(r)); }
-  if (!sheetKind && V.view !== 'chat') render(true);
+  if (!sheetKind && V.view !== 'chat' && !PICKING) render(true);
 }
 function onMessage(d) {
   const m = d.record; if (d.action !== 'create') return;
@@ -1407,7 +1430,7 @@ async function saveProgram(t, data) {
 let _refreshing = false;
 const snap = () => JSON.stringify([D.trainees.map(t => [t.id, t.name, t.avatar, t.progAt, t.logs.length, JSON.stringify(t.program).length, t.pays.length, t.health.length, JSON.stringify(t.plans)]), D.program && JSON.stringify(D.program).length, D.logs.length, D.unread, D.templates.length, D.photos.length, JSON.stringify(D.plans), D.pays.length, D.health.length]);
 async function refreshData() {
-  if (!ME || _refreshing || document.hidden || !profileDone(ME) || V.boot !== 'ok') return; _refreshing = true;
+  if (!ME || _refreshing || PICKING || document.hidden || !profileDone(ME) || V.boot !== 'ok') return; _refreshing = true;
   try {
     const before = snap(); const ub = Object.values(D.unread).reduce((a, b) => a + b, 0);
     if (ME.role === 'coach') await loadCoach(); else await loadTrainee();
