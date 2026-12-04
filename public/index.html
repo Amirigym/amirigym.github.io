@@ -374,8 +374,10 @@ label{color:#D3D6DB!important}
 .stat b.new{color:#FF5A5F;animation:newpulse 1.6s ease-in-out infinite}
 .stat.hot{border-color:rgba(255,90,95,.55);box-shadow:0 0 0 1px rgba(255,90,95,.25) inset;cursor:pointer}
 @keyframes newpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
-.pushc{display:flex;gap:12px;align-items:flex-start;border-color:rgba(255,255,255,.08)}
-.pushc .pi{font-size:26px;line-height:1;animation:sway 2.4s ease-in-out infinite;transform-origin:50% 10%}
+.pushc{display:flex;align-items:center;gap:9px;padding:8px 10px 8px 8px;margin:10px 0;border-radius:12px;background:var(--card);border:1px solid var(--line);font-size:13px;color:var(--muted);cursor:pointer}
+.pushc .pi{font-size:16px;line-height:1;animation:sway 2.4s ease-in-out infinite;transform-origin:50% 10%}
+.pushc .pbtn{background:var(--or);color:#0E1420;font-weight:800;font-size:12px;padding:5px 12px;border-radius:9px;white-space:nowrap}
+.pushc .pq{width:22px;height:22px;border-radius:50%;background:#33373D;color:#fff;display:grid;place-items:center;font-weight:800}
 .nav .nb{background:#FF5A5F}
 </style>
 </head>
@@ -723,8 +725,8 @@ async function enablePush() {
 async function dropPushSub() { try { const id = localStorage.getItem(PUSHK); if (id) { localStorage.removeItem(PUSHK); await api('DELETE', '/api/collections/pushsubs/records/' + id); } } catch (e) {} }
 function pushCard() {
   const st = pushState(); if (st === 'on' || st === 'no') return '';
-  const msg = st === 'install' ? 'برای گرفتن نوتیفیکیشن پیام‌ها، اپ را به صفحه‌ی اصلی گوشی اضافه کن (دکمه‌ی ⬆️ ← Add to Home Screen) و از همان آیکون باز کن.' : st === 'denied' ? 'نوتیفیکیشن خاموش است. در تنظیمات گوشی ← Notifications ← امیری روشنش کن.' : 'وقتی پیام یا برنامه‌ی تازه می‌رسد، حتی اگر اپ بسته باشد خبردار شو.';
-  return `<div class="card pushc" data-anim="shake"><div class="pi">🔔</div><div class="grow"><div class="nm">نوتیفیکیشن</div><div class="sub" style="line-height:1.9">${msg}</div>${st === 'off' ? `<button class="btn b-or wide" style="margin-top:10px" data-a="enablePush">روشن کردن نوتیفیکیشن</button>` : ''}</div></div>`;
+  const msg = st === 'install' ? 'برای نوتیفیکیشن، اپ را به صفحه‌ی اصلی اضافه کن' : st === 'denied' ? 'نوتیفیکیشن از تنظیمات گوشی خاموش است' : 'نوتیفیکیشن پیام‌ها و برنامه';
+  return `<div class="pushc" ${st === 'off' ? 'data-a="enablePush"' : 'data-a="pushHelp"'}><span class="pi">🔔</span><span class="grow">${msg}</span>${st === 'off' ? `<span class="pbtn">روشن کن</span>` : `<span class="pq">؟</span>`}</div>`;
 }
 
 /* ---------- state ---------- */
@@ -1099,6 +1101,7 @@ document.addEventListener('click', async ev => {
       await busy(b, async () => { try { await login(u, p); setSaved(w, keep ? { u: u.trim().toLowerCase(), p } : null); try { keep ? localStorage.removeItem(SAVEK(w) + '-off') : localStorage.setItem(SAVEK(w) + '-off', '1'); } catch (e) {} } catch (e) { const el = $('#lgE'); if (el) el.textContent = e.message; else toast(e.message); } }); break; }
     case 'pickWho': V.who = b.dataset.w || null; render(); break;
     case 'enablePush': await busy(b, enablePush); break;
+    case 'pushHelp': await enablePush(); break;
     case 'setup': {
       const n = $('#suN').value.trim(), u = $('#suU').value.trim().toLowerCase(), p = $('#suP').value, p2 = $('#suP2').value; const E = m => $('#suE').textContent = m;
       if (!n || !u) { E('اسم و نام کاربری را بنویس.'); break; } if (!/^[a-z0-9_.-]{3,40}$/.test(u)) { E('نام کاربری فقط با حروف انگلیسی و عدد، حداقل ۳ حرف.'); break; }
