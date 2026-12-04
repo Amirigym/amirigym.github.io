@@ -379,6 +379,34 @@ label{color:#D3D6DB!important}
 .pushc .pbtn{background:var(--or);color:#0E1420;font-weight:800;font-size:12px;padding:5px 12px;border-radius:9px;white-space:nowrap}
 .pushc .pq{width:22px;height:22px;border-radius:50%;background:#33373D;color:#fff;display:grid;place-items:center;font-weight:800}
 .nav .nb{background:#FF5A5F}
+
+/* v20: exercise photo menu + photo library */
+.exth{width:64px!important;height:64px!important;padding:0;border:0;cursor:pointer;position:relative}
+.exth-c{position:absolute;bottom:3px;left:3px;width:22px;height:22px;border-radius:7px;background:rgba(0,0,0,.6);color:#fff;display:grid;place-items:center}
+.exth-c svg{width:13px!important;height:13px!important;opacity:1!important}
+#am{position:fixed;inset:0;z-index:200;pointer-events:none}
+#am.on{pointer-events:auto}
+#am .am-bg{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;transition:opacity .2s}
+#am.on .am-bg{opacity:1}
+#am .am-box{position:absolute;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));max-width:540px;margin:0 auto;background:#2A2D33;border-radius:18px;padding:8px;transform:translateY(110%);transition:transform .25s cubic-bezier(.2,.9,.3,1)}
+#am.on .am-box{transform:none}
+#am .am-t{text-align:center;color:var(--muted);font-size:13px;padding:6px 8px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
+#am .am-i{display:flex;align-items:center;gap:10px;width:100%;padding:14px 12px;border-radius:12px;font-size:16px;font-weight:700;color:#fff;text-align:right}
+#am .am-i:active{background:#34383F}
+#am .am-ic{font-size:20px;width:26px;text-align:center}
+#am .am-red{color:#FF6B6B}
+#am .am-x{justify-content:center;margin-top:6px;background:#1F2125;color:var(--muted)}
+.pgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pgrid>button{min-width:0}
+.pgrid>button img{display:block}
+.pick .pgrid>button{display:flex;flex-direction:column;padding:0;border:0;background:none;gap:5px;text-align:center}
+.pick .pgrid>button img{width:100%!important;height:auto!important;aspect-ratio:1;border-radius:12px;margin:0!important;object-fit:cover}
+.pgrid>button{display:flex;flex-direction:column;gap:5px;padding:0;background:none;border:0;text-align:center;cursor:pointer;animation:cardin .4s both}
+.pgrid>button img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px;background:#111}
+.pgrid>button span{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pgrid .pg-add{aspect-ratio:1;border:2px dashed #3E424A!important;border-radius:12px;align-items:center;justify-content:center;color:var(--or)}
+.pgrid .pg-add svg{width:28px;height:28px}
+.pgrid .pg-add span{color:var(--or);font-weight:800}
 </style>
 </head>
 <body>
@@ -471,8 +499,10 @@ function shrink(file, max = 900, q = 0.72) {
     im.onload = () => { const s = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * s); c.height = Math.round(im.height * s); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); c.toBlob(b => b ? res(b) : rej(new Error('img')), 'image/jpeg', q); };
     im.onerror = () => { URL.revokeObjectURL(u); rej(new Error('img')); }; im.src = u; });
 }
+function pickFiles(accept) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = true; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res([...i.files]); i.remove(); }; i.click(); }); }
 function pickFile(accept, capture) { return new Promise(res => { const i = document.createElement('input'); i.type = 'file'; i.accept = accept; if (capture) i.capture = capture; i.style.display = 'none'; document.body.appendChild(i); i.onchange = () => { res(i.files[0] || null); i.remove(); }; i.click(); }); }
 function thumbOf(ex) {
+  if (ex.nophoto) return `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
   if (ex.pid) return PH[ex.pid] ? `<img src="${PH[ex.pid]}" alt="">` : `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
   if (ex.photo) return `<img src="${esc(ex.photo)}" alt="">`;
   const k = keysOf(ex)[0]; if (!k) return `<span class="noimg">${I.cam}<small>بدون عکس</small></span>`;
@@ -482,6 +512,7 @@ function thumbOf(ex) {
 }
 function mediaOf(ex) {
   let h = '';
+  if (ex.nophoto) return '';
   if (ex.pid) { h += PH[ex.pid] ? `<div class="media" style="aspect-ratio:auto"><img src="${PH[ex.pid]}" alt="" style="position:static;height:auto;max-height:60vh;object-fit:contain;background:#000"></div>` : ''; return h; }
   if (ex.photo) h += `<div class="media"><img src="${esc(ex.photo)}" alt=""></div>`;
   const ks = keysOf(ex);
@@ -556,7 +587,7 @@ try { applyTheme(localStorage.getItem('amiri-theme')); } catch (e) {}
 let ME = null;
 const D = { trainees: [], templates: [], photos: [], unread: {}, coach: null, program: null, progId: null, logs: [], plans: {}, pays: [], health: [] };
 const logOf = r => { const s = r.s || []; const t = topOf(s.length ? s : ((r.p || [])[0] || {}).s || []); return { id: r.id, ex: r.ex, n: r.n, d: r.d, s, p: r.p || null, note: r.note || '', ed: r.ed, w: t.w, r: t.r }; };
-function setPhotos(list) { D.photos = list; list.forEach(p => PH[p.id] = fileUrl(p, p.image)); }
+function setPhotos(list) { const seen = new Set(); list = list.filter(p => !seen.has(p.id) && seen.add(p.id)); D.photos = list; list.forEach(p => PH[p.id] = fileUrl(p, p.image)); }
 const userView = u => ({ id: u.id, name: u.name, username: u.username, phone: u.phone, goal: u.goal, age: u.age, height: u.height, weight: u.weight, avatar: fileUrl(u, u.avatar), cover: fileUrl(u, u.cover), created: u.created });
 const planMap = list => { const m = {}; list.forEach(p => m[p.kind] = { id: p.id, text: p.text || '', updated: p.updated }); return m; };
 
@@ -644,6 +675,15 @@ function ask(text, yes = 'حذف', danger = true) {
   return new Promise(r => { $('#dlgT').textContent = text; const y = $('#dlgY'); y.textContent = yes; y.className = 'btn ' + (danger ? 'b-red' : 'b-or'); $('#dlg').classList.add('on');
     y.onclick = () => { $('#dlg').classList.remove('on'); r(true); }; $('#dlgN').onclick = () => { $('#dlg').classList.remove('on'); r(false); }; });
 }
+function menu(title, items) {
+  return new Promise(res => {
+    let m = $('#am'); if (!m) { m = document.createElement('div'); m.id = 'am'; document.body.appendChild(m); }
+    m.innerHTML = `<div class="am-bg"></div><div class="am-box">${title ? `<div class="am-t">${title}</div>` : ''}${items.map(([k, l, ic, cls]) => `<button class="am-i ${cls || ''}" data-k="${k}">${ic ? `<span class="am-ic">${ic}</span>` : ''}${l}</button>`).join('')}<button class="am-i am-x" data-k="">انصراف</button></div>`;
+    requestAnimationFrame(() => m.classList.add('on'));
+    m.onclick = ev => { const b = ev.target.closest('.am-i'); if (!b && !ev.target.classList.contains('am-bg')) return; m.classList.remove('on'); setTimeout(() => { m.innerHTML = ''; }, 220); res(b ? b.dataset.k : ''); };
+  });
+}
+async function uploadPhoto(file, name) { const blob = await shrink(file); const fd = new FormData(); fd.append('coach', ME.id); fd.append('name', (name || '').trim()); fd.append('image', blob, 'exercise.jpg'); const r = await api('POST', '/api/collections/photos/records', fd); if (!D.photos.some(x => x.id === r.id)) D.photos.push(r); PH[r.id] = fileUrl(r, r.image); return r; }
 async function busy(btn, fn) { if (btn) { if (btn._busy) return; btn._busy = 1; btn.style.opacity = .55; } try { return await fn(); } catch (e) { toast(e.message || 'خطا'); } finally { if (btn) { btn._busy = 0; btn.style.opacity = ''; } } }
 const badge = n => n ? `<span class="badge">${fa(n)}</span>` : '';
 const PERSON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.5" r="4.5"/><path d="M3 21.5c0-4.7 4-7.5 9-7.5s9 2.8 9 7.5z"/></svg>';
@@ -677,6 +717,7 @@ function countUp(root) {
 
 /* ---------- nav ---------- */
 const NI = {
+  photo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="9" cy="10.5" r="1.8"/><path d="M21 16l-5-5-7 8"/></svg>`,
   workout: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11"/></svg>`,
   diet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7c-3-3-8-1-8 4 0 5 4 10 6 10 1 0 1.3-.5 2-.5s1 .5 2 .5c2 0 6-5 6-10 0-5-5-7-8-4z"/><path d="M12 7c0-2 1-4 3-4"/></svg>`,
   supp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="9" width="18" height="7" rx="3.5" transform="rotate(-35 12 12.5)"/><path d="M10 7.5l4.5 6.5"/></svg>`,
@@ -691,7 +732,7 @@ function renderNav() {
   if (!show) return;
   const un = Object.values(D.unread).reduce((a, b) => a + b, 0);
   const items = ME.role === 'coach'
-    ? [['home', 'شاگردها', NI.people, 'bounce'], ['templates', 'برنامه‌ها', NI.book, 'wob'], ['inbox', 'پیام‌ها', NI.chat, 'shake', un], ['profile', 'من', NI.me, 'pulse']]
+    ? [['home', 'شاگردها', NI.people, 'bounce'], ['templates', 'برنامه‌ها', NI.book, 'wob'], ['photos', 'عکس‌ها', NI.photo, 'bounce'], ['inbox', 'پیام‌ها', NI.chat, 'shake', un], ['profile', 'من', NI.me, 'pulse']]
     : [['home', 'تمرین', NI.workout, 'lift'], ['diet', 'تغذیه', NI.diet, 'bounce'], ['supp', 'مکمل و دارو', NI.supp, 'shake'], ['chat', 'پیام', NI.chat, 'wob', un], ['profile', 'من', NI.me, 'pulse']];
   const cur = ME.role === 'coach' && V.view === 'trainee' ? 'home' : V.view;
   n.innerHTML = items.map(([v, l, ic, an, b]) => `<button class="${cur === v ? 'on' : ''}" data-a="nav" data-v="${v}" data-anim="${an}">${ic}<span>${l}</span>${b ? `<span class="nb">${fa(b)}</span>` : ''}</button>`).join('');
@@ -758,7 +799,7 @@ function render(soft) {
   else if (!ME) html = viewLogin();
   else if (!profileDone(ME)) html = viewOnboard();
   else if (V.view === 'chat') { if (!soft) { app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); } app.innerHTML = viewChat(); renderNav(); renderChat(false); return; }
-  else if (ME.role === 'coach') html = V.view === 'trainee' ? viewTrainee() : V.view === 'templates' ? viewTemplates() : V.view === 'inbox' ? viewInbox() : V.view === 'profile' ? viewProfile() : viewCoachHome();
+  else if (ME.role === 'coach') html = V.view === 'trainee' ? viewTrainee() : V.view === 'templates' ? viewTemplates() : V.view === 'photos' ? viewPhotos() : V.view === 'inbox' ? viewInbox() : V.view === 'profile' ? viewProfile() : viewCoachHome();
   else html = V.view === 'diet' ? viewPlan('diet') : V.view === 'supp' ? viewPlan('supp') : V.view === 'profile' ? viewProfile() : viewMe();
   if (!soft) { app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); }
   app.innerHTML = html; renderNav();
@@ -896,6 +937,28 @@ function viewTrainee() {
   else if (V.ttab === 'money') h += illu('money', 'وضعیت مالی', 'فقط تو و خود شاگرد می‌بینید', 'wob') + moneyBlock(t.pays, true);
   return h;
 }
+function photoUses(id) { let n = 0; const scan = p => p && (p.days || []).forEach(d => d.exercises.forEach(e => { if (e.pid === id) n++; })); D.templates.forEach(scan); (D.trainees || []).forEach(t => scan(t.program)); return n; }
+let PHQ = '';
+function phGrid() { const qs = PHQ.trim().toLowerCase(); const L = D.photos.filter(x => !qs || (x.name || '').toLowerCase().includes(qs)).slice().reverse();
+  return `<div class="pgrid big"><button class="pg-add" data-a="phAdd">${I.cam}<span>افزودن عکس</span></button>${L.map(x => `<button data-a="phOpen" data-id="${x.id}"><img src="${PH[x.id]}" alt="" loading="lazy"><span>${esc(x.name || 'بدون اسم')}</span></button>`).join('')}</div>`; }
+document.addEventListener('input', ev => { if (ev.target && ev.target.id === 'phq') { PHQ = ev.target.value; const g = document.querySelector('.pgrid.big'); if (g) g.outerHTML = phGrid(); } });
+function viewPhotos() {
+  const qs = PHQ.trim().toLowerCase(); const L = D.photos.filter(x => !qs || (x.name || '').toLowerCase().includes(qs)).slice().reverse();
+  let h = `<div class="top"><div class="grow"><h1 style="font-size:20px;font-weight:900;margin:0">عکس‌ها</h1><div class="sub">${fa(D.photos.length)} عکس حرکت · برای استفاده در برنامه‌ها</div></div></div>`;
+  h += `<input class="inp" id="phq" placeholder="جستجوی اسم عکس…" value="${esc(PHQ)}" style="margin-bottom:12px">`;
+  h += phGrid();
+  if (!D.photos.length) h += `<p class="note" style="text-align:center;margin-top:14px">عکس حرکت‌ها را اینجا بگذار تا موقع نوشتن برنامه سریع انتخابشان کنی. چند عکس را هم‌زمان می‌توانی انتخاب کنی.</p>`;
+  return h;
+}
+function photoSheet(id) {
+  const x = D.photos.find(p => p.id === id); if (!x) return; const used = photoUses(id);
+  openSheet(`<div class="sh"><h3>عکس حرکت</h3><button class="ib" data-a="close">${I.x}</button></div>
+  <div class="media" style="aspect-ratio:auto"><img src="${PH[id]}" alt="" style="position:static;width:100%;height:auto;max-height:52vh;object-fit:contain;background:#000"></div>
+  <div class="field" style="margin-top:12px"><label>اسم حرکت</label><input class="inp" id="phN" value="${esc(x.name || '')}" placeholder="مثلاً پرس سینه دمبل"></div>
+  ${used ? `<p class="sub" style="margin:8px 0 0">در ${fa(used)} حرکتِ برنامه‌ها استفاده شده.</p>` : ''}
+  <button class="btn b-or wide" style="margin-top:12px" data-a="phSave" data-id="${id}">ذخیره‌ی اسم</button>
+  <div style="display:flex;gap:10px;margin-top:10px"><button class="btn b-gh" style="flex:1" data-a="phRepl" data-id="${id}">${I.cam}عوض کردن عکس</button><button class="btn b-red" style="flex:1" data-a="phDel" data-id="${id}">${I.trash}حذف</button></div>`, 'photo');
+}
 function viewTemplates() {
   const T = D.templates;
   let h = `<div class="top"><div class="grow"><h1 style="font-size:20px;font-weight:900;margin:0">برنامه‌های آماده</h1><div class="sub">برای کپی سریع روی شاگردها</div></div></div>`;
@@ -1030,8 +1093,8 @@ function renderEditor() {
     h += `<div class="ed-day"><div style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><span class="av on" style="width:32px;height:32px;border-radius:10px">${fa(di + 1)}</span><input class="inp" data-p="days.${di}.name" value="${esc(day.name)}" placeholder="مثلاً سینه و جلوبازو">${d.days.length > 1 ? `<button class="ib" data-a="delDay" data-di="${di}">${I.trash}</button>` : ''}</div>`;
     day.exercises.forEach((e, ei) => {
       const P = `days.${di}.exercises.${ei}`;
-      h += `<div class="ed-ex"><div style="display:flex;gap:9px;align-items:flex-start"><div class="th" style="width:54px;height:54px">${thumbOf(e)}</div><div class="field"><label>نام حرکت (برای سوپرست با + جدا کن)</label><input class="inp" data-p="${P}.name" value="${esc(e.name)}" placeholder="نام حرکت"></div></div>
-        <div style="display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:6px"><button class="lnk" style="color:var(--or)" data-a="pickEx" data-di="${di}" data-ei="${ei}">انتخاب از فهرست حرکت‌ها</button><button class="lnk" style="color:var(--or)" data-a="exPhoto" data-di="${di}" data-ei="${ei}">${e.pid ? 'عوض کردن عکس' : '📷 عکس حرکت'}</button>${e.pid ? `<button class="lnk" data-a="exPhotoDel" data-di="${di}" data-ei="${ei}">حذف عکس</button>` : ''}</div>
+      h += `<div class="ed-ex"><div style="display:flex;gap:9px;align-items:flex-start"><button class="th exth" data-a="exImg" data-di="${di}" data-ei="${ei}">${thumbOf(e)}<span class="exth-c">${I.cam}</span></button><div class="field"><label>نام حرکت (برای سوپرست با + جدا کن)</label><input class="inp" data-p="${P}.name" value="${esc(e.name)}" placeholder="نام حرکت"></div></div>
+        
         <div class="g4i"><div class="field"><label>ست</label><input class="inp" data-p="${P}.sets" value="${esc(fa(e.sets))}" inputmode="numeric"></div><div class="field"><label>تکرار</label><input class="inp" dir="ltr" data-p="${P}.reps" value="${esc(fa(e.reps))}"></div><div class="field"><label>وزنه</label><input class="inp" data-p="${P}.weight" value="${esc(fa(e.weight))}" inputmode="decimal"></div><div class="field"><label>استراحت</label><input class="inp" data-p="${P}.rest" value="${esc(fa(e.rest))}"></div></div>
         <div class="field"><label>نکته‌ها</label><textarea class="inp" data-p="${P}.notes" placeholder="مثلاً آهسته، مکث ۲ ثانیه">${esc(e.notes)}</textarea></div>
         <div style="text-align:left;margin-top:4px"><button class="lnk" data-a="delEx" data-di="${di}" data-ei="${ei}">حذف حرکت</button></div></div>`;
@@ -1047,16 +1110,17 @@ const CATS = [['all', 'همه'], ['chest', 'سینه'], ['back', 'پشت و زی
 const CATMAP = { chest: 'cable_fly_hl db_bench pec_deck smith_incline db_incline_fly landmine cable_cross prayer', bi: 'spider_curl hammer wrist_curl', back: 'seated_row cable_row_single smith_row pulldown deadlift chest_pulldown hyperext pullover', shoulder: 'y_raise powell machine_press front_raise lateral rear_bb shrug rear_fly', tri: 'close_press dip pushdown', legs: 'leg_ext squat leg_press adductor lunge calf pull_through step_up rdl_smith leg_curl_seated hip_thrust leg_curl_lying ghr', abs: 'rev_crunch crunch_machine cat_cow' };
 const catOf = k => Object.keys(CATMAP).find(c => CATMAP[c].split(' ').includes(k)) || 'abs';
 let PICK = { cat: 'all', q: '' };
-function pickerSheet(di, ei) {
-  const back = $('#sheet').scrollTop; PICK = { cat: 'all', q: '' };
-  openSheet(`<div class="sh"><h3>انتخاب حرکت</h3><button class="ib" data-a="pickBack">${I.x}</button></div><input class="inp" id="pq" placeholder="جستجوی اسم حرکت…"><div class="chips" id="pc">${pickChips()}</div><div class="pick" id="pl">${pickList()}</div>`, 'picker');
+function pickerSheet(di, ei, cat) {
+  const back = $('#sheet').scrollTop; PICK = { cat: cat || 'all', q: '' };
+  openSheet(`<div class="sh"><h3>${cat === 'own' ? 'عکس‌های من' : 'انتخاب حرکت'}</h3><button class="ib" data-a="pickBack">${I.x}</button></div><input class="inp" id="pq" placeholder="جستجوی اسم حرکت…"><div class="chips" id="pc">${pickChips()}</div><div class="pick" id="pl">${pickList()}</div>`, 'picker');
   $('#sheet')._back = back; $('#sheet')._pick = [di, ei];
   $('#pq').addEventListener('input', e => { PICK.q = e.target.value; $('#pl').innerHTML = pickList(); });
 }
 const pickChips = () => CATS.map(([k, l]) => `<button class="chip ${PICK.cat === k ? 'on' : ''}" data-a="pickCat" data-c="${k}">${l}</button>`).join('');
 function pickList() {
   const qs = PICK.q.toLowerCase(); const m = n => !qs || String(n).toLowerCase().includes(qs);
-  const own = (PICK.cat === 'all' || PICK.cat === 'own') ? D.photos.filter(x => x.name && m(x.name)).map(x => `<button data-a="pickOwn" data-id="${x.id}"><img src="${PH[x.id]}" alt="">${esc(x.name)} <span class="tag o" style="margin-right:auto">خودم</span></button>`).join('') : '';
+  if (PICK.cat === 'own') { const L = D.photos.filter(x => m(x.name || '')).slice().reverse(); return `<div class="pgrid"><button class="pg-add" data-a="pickNew">${I.cam}<span>عکس جدید</span></button>${L.map(x => `<button data-a="pickOwn" data-id="${x.id}"><img src="${PH[x.id]}" alt="" loading="lazy"><span>${esc(x.name || 'بدون اسم')}</span></button>`).join('')}</div>${L.length ? '' : '<p class="note" style="text-align:center">هنوز عکسی نگذاشته‌ای.</p>'}`; }
+  const own = (PICK.cat === 'all') ? D.photos.filter(x => x.name && m(x.name)).map(x => `<button data-a="pickOwn" data-id="${x.id}"><img src="${PH[x.id]}" alt="">${esc(x.name)} <span class="tag o" style="margin-right:auto">خودم</span></button>`).join('') : '';
   const lib = PICK.cat === 'own' ? '' : LIB.filter(([k, n]) => m(n) && (PICK.cat === 'all' || catOf(k) === PICK.cat)).map(([k, n]) => `<button data-a="pickOne" data-k="${k}" data-n="${esc(n)}">${PHOTOS[k] ? `<img src="${PHOTOS[k][1]}" alt="">` : `<span class="th" style="width:44px;height:44px">${I.dumb}</span>`}${esc(n)}</button>`).join('');
   return (own + lib) || `<p class="note" style="text-align:center">حرکتی پیدا نشد.</p>`;
 }
@@ -1201,12 +1265,30 @@ document.addEventListener('click', async ev => {
       break; }
     case 'addSet': { const box = $('#setBox' + (b.dataset.k || 0)); const vals = [...box.querySelectorAll('.setr')].map(r => ({ w: en(r.querySelector('.sw').value), r: en(r.querySelector('.sr').value) })); const lv = vals[vals.length - 1] || {}; vals.push({ w: lv.w || '', r: lv.r || '' }); box.innerHTML = vals.map(setRow).join(''); break; }
     case 'delSet': { const box = b.closest('.sets'); const rows = [...box.querySelectorAll('.setr')]; const k = rows.indexOf(b.closest('.setr')); const vals = rows.map(r => ({ w: en(r.querySelector('.sw').value), r: en(r.querySelector('.sr').value) })); vals.splice(k, 1); box.innerHTML = (vals.length ? vals : [{ w: '', r: '' }]).map(setRow).join(''); break; }
+    case 'exImg': { const di = +b.dataset.di, ei = +b.dataset.ei; const e = draft.days[di].exercises[ei];
+      const has = !e.nophoto && (e.pid || e.photo || keysOf(e).some(k => PHOTOS[k.key] || VIDEOS[k.key]));
+      const k = await menu(esc(e.name || 'عکس حرکت'), [['new', 'عکس جدید (دوربین یا گالری)', '📷'], ['mine', `از عکس‌های قبلی${D.photos.length ? ' (' + fa(D.photos.length) + ')' : ''}`, '🖼️'], ['lib', 'از فهرست حرکت‌ها', '📋'], ...(has ? [['del', 'حذف عکس', '🗑️', 'am-red']] : [])]);
+      if (k === 'new') { const f = await pickFile('image/*'); if (!f) break; await busy(null, async () => { const r = await uploadPhoto(f, e.name); e.pid = r.id; e.keys = []; delete e.nophoto; renderEditor(); toast('عکس گذاشته شد ✓'); }); }
+      else if (k === 'mine') pickerSheet(di, ei, 'own');
+      else if (k === 'lib') pickerSheet(di, ei);
+      else if (k === 'del') { delete e.pid; delete e.photo; e.keys = []; e.nophoto = true; renderEditor(); toast('عکس برداشته شد'); }
+      break; }
+    case 'pickNew': { const [di, ei] = $('#sheet')._pick || [0, 0]; const e = draft.days[di].exercises[ei]; const f = await pickFile('image/*'); if (!f) break;
+      await busy(b, async () => { const r = await uploadPhoto(f, e.name); e.pid = r.id; e.keys = []; delete e.nophoto; const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; toast('عکس گذاشته شد ✓'); }); break; }
+    case 'phAdd': { const fs = await pickFiles('image/*'); if (!fs.length) break;
+      await busy(b, async () => { for (const f of fs) await uploadPhoto(f, ''); render(true); toast(fa(fs.length) + ' عکس اضافه شد ✓'); }); break; }
+    case 'phOpen': photoSheet(b.dataset.id); break;
+    case 'phSave': { const id = b.dataset.id; const n = $('#phN').value.trim(); await busy(b, async () => { const r = await api('PATCH', `/api/collections/photos/records/${id}`, { name: n }); const i = D.photos.findIndex(x => x.id === id); D.photos[i] = r; closeSheet(); render(true); toast('ذخیره شد ✓'); }); break; }
+    case 'phRepl': { const id = b.dataset.id; const f = await pickFile('image/*'); if (!f) break; await busy(b, async () => { const blob = await shrink(f); const fd = new FormData(); fd.append('image', blob, 'exercise.jpg'); const r = await api('PATCH', `/api/collections/photos/records/${id}`, fd); const i = D.photos.findIndex(x => x.id === id); D.photos[i] = r; PH[id] = fileUrl(r, r.image); photoSheet(id); render(true); toast('عکس عوض شد ✓'); }); break; }
+    case 'phDel': { const id = b.dataset.id; const used = photoUses(id); if (!(await ask(used ? `این عکس در ${fa(used)} حرکتِ برنامه‌ها استفاده شده و از آن‌ها هم برداشته می‌شود. حذف شود؟` : 'این عکس حذف شود؟'))) break;
+      await busy(b, async () => { await api('DELETE', `/api/collections/photos/records/${id}`); D.photos = D.photos.filter(x => x.id !== id); delete PH[id]; closeSheet(); render(true); toast('حذف شد'); }); break; }
+    case 'phQ': break;
     case 'exPhoto': { const di = +b.dataset.di, ei = +b.dataset.ei; const f = await pickFile('image/*'); if (!f) break;
       await busy(b, async () => { const blob = await shrink(f); const e = draft.days[di].exercises[ei]; const fd = new FormData(); fd.append('coach', ME.id); fd.append('name', (e.name || '').trim()); fd.append('image', blob, 'exercise.jpg');
         const r = await api('POST', '/api/collections/photos/records', fd); D.photos.push(r); PH[r.id] = fileUrl(r, r.image); e.pid = r.id; e.keys = []; renderEditor(); toast('عکس آپلود شد ✓'); }); break; }
     case 'exPhotoDel': { const e = draft.days[+b.dataset.di].exercises[+b.dataset.ei]; delete e.pid; renderEditor(); break; }
     case 'pickCat': PICK.cat = b.dataset.c; $('#pc').innerHTML = pickChips(); $('#pl').innerHTML = pickList(); break;
-    case 'pickOwn': { const [di, ei] = $('#sheet')._pick || [0, 0]; const x = D.photos.find(p => p.id === b.dataset.id); const e = draft.days[di].exercises[ei]; e.name = x.name; e.pid = x.id; e.keys = []; const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; break; }
+    case 'pickOwn': { const [di, ei] = $('#sheet')._pick || [0, 0]; const x = D.photos.find(p => p.id === b.dataset.id); const e = draft.days[di].exercises[ei]; if (!(e.name || '').trim() && x.name) e.name = x.name; e.pid = x.id; e.keys = []; delete e.nophoto; const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; break; }
     case 'openEx': { const i = +b.dataset.i;
       if (ME.role === 'coach') { const t = curT(); openSheet(exDetail(t.program.days[V.day].exercises[i], t.logs, false), 'detail'); }
       else { V.ex = i; openSheet(exDetail(D.program.days[V.day].exercises[i], D.logs, true), 'detail'); } break; }
@@ -1232,7 +1314,7 @@ document.addEventListener('click', async ev => {
     case 'delEx': if (await ask('این حرکت حذف شود؟')) { draft.days[+b.dataset.di].exercises.splice(+b.dataset.ei, 1); renderEditor(); } break;
     case 'pickEx': pickerSheet(+b.dataset.di, +b.dataset.ei); break;
     case 'pickOne': case 'pickBack': { const [di, ei] = $('#sheet')._pick || [0, 0];
-      if (a === 'pickOne') { const e = draft.days[di].exercises[ei]; if (!e.name || e.pid) e.name = b.dataset.n; e.keys = [b.dataset.k]; delete e.pid; }
+      if (a === 'pickOne') { const e = draft.days[di].exercises[ei]; if (!(e.name || '').trim()) e.name = b.dataset.n; e.keys = [b.dataset.k]; delete e.pid; delete e.nophoto; }
       const back = $('#sheet')._back || 0; sheetKind = 'editor'; renderEditor(); $('#sheet').scrollTop = back; break; }
     case 'edSave': {
       const p = clone(draft); p.title = (p.title || '').trim() || 'برنامه'; p.days.forEach(d => d.exercises = d.exercises.filter(e => (e.name || '').trim()));
