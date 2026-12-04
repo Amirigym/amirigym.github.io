@@ -454,6 +454,15 @@ body.picking .nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!im
 #am .am-emo{display:flex;justify-content:space-between;gap:4px;padding:4px 4px 10px;border-bottom:1px solid var(--line);margin-bottom:4px}
 #am .am-e{width:auto!important;flex:1;justify-content:center!important;padding:8px 0!important;font-size:24px!important;border-radius:12px}
 #am .am-e.on{background:#3A3F47}
+
+/* v26: show/hide password, saved password, account */
+.pwwrap{position:relative;display:block}
+.pwwrap .inp{padding-left:46px!important}
+.pwwrap .eye{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:36px;height:36px;border-radius:10px;font-size:18px;display:grid;place-items:center;background:transparent;color:var(--muted)}
+.pwwrap .eye:active{background:#33373D}
+.savedpw{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.savedpw>span{display:block;font-size:11.5px;color:var(--muted);font-weight:700;margin-bottom:6px}
+.savedpw small{display:block;color:var(--muted);font-size:12px;line-height:1.9}
 </style>
 </head>
 <body>
@@ -756,6 +765,15 @@ function onMessage(d) {
 
 /* ---------- ui primitives ---------- */
 let sheetKind = null;
+function addEyes(root) {
+  (root || document).querySelectorAll('input[type=password]:not([data-eye])').forEach(i => {
+    i.dataset.eye = 1; const w = document.createElement('span'); w.className = 'pwwrap'; i.parentNode.insertBefore(w, i); w.appendChild(i);
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'eye'; b.setAttribute('aria-label', 'نمایش رمز'); b.textContent = '👁';
+    b.addEventListener('click', ev => { ev.preventDefault(); ev.stopPropagation(); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.textContent = show ? '🙈' : '👁'; });
+    w.appendChild(b);
+  });
+}
+new MutationObserver(() => addEyes()).observe(document.body, { childList: true, subtree: true });
 function openSheet(html, kind) { sheetKind = kind; $('#si').innerHTML = html; $('#scrim').classList.add('on'); const s = $('#sheet'); s.style.transform = ''; s.classList.add('on'); s.scrollTop = 0; }
 function closeSheet() { sheetKind = null; $('#scrim').classList.remove('on'); const s = $('#sheet'); s.classList.remove('on'); s.style.transform = ''; }
 async function tryCloseSheet() { if (sheetKind === 'editor') { if (await ask('تغییرات ذخیره نشده از بین می‌رود. بستن؟', 'بستن')) { draft = null; closeSheet(); } else $('#sheet').style.transform = ''; } else closeSheet(); }
@@ -905,7 +923,7 @@ function render(soft) {
 function viewLogin() {
   const who = V.who || MODE;
   if (!who) return `<div class="splash" style="padding-top:64px">${logoBox()}<p style="margin:18px 0 2px;font-size:12.5px">برنامه‌ی تمرین از طرف مربی</p><h1 style="margin:0 0 6px">امیری</h1></div>
-  <div style="margin-top:8px"><button class="who" data-a="pickWho" data-w="coach"><span class="wi">${I.coach}</span><span><b>مربی</b><span>ساخت و ویرایش برنامه‌ی شاگردها</span></span><span class="ar">‹</span></button>
+  <div style="margin-top:8px"><button class="who" data-a="${STASH() ? 'backCoach' : 'pickWho'}" data-w="coach"><span class="wi">${I.coach}</span><span><b>مربی</b><span>${STASH() ? 'ادامه به عنوان ' + esc(STASH().name || '') + ' — بدون رمز' : 'ساخت و ویرایش برنامه‌ی شاگردها'}</span></span><span class="ar">‹</span></button>
   <button class="who" data-a="pickWho" data-w="trainee"><span class="wi">${I.dumb.replace('#1C1E21', 'currentColor')}</span><span><b>شاگرد</b><span>دیدن برنامه و ثبت وزنه‌ها</span></span><span class="ar">‹</span></button></div>
   <p style="text-align:center;margin-top:36px;font-size:12px;color:var(--dim)">سازنده: مهرزاد</p>`;
   if (who === 'coach' && V.hasCoach === false) return viewSetup();
@@ -951,7 +969,16 @@ function viewProfile() {
   h += (tr ? bodyStats(u) : '') + `<button class="btn b-gh wide" data-a="editProfile">${I.edit}ویرایش اطلاعات</button>`;
   if (tr) h += `<div class="sec"><h3>ضربان قلب و قدم</h3></div>` + healthBlock(D.health, true) + `<button class="btn b-gh wide" style="margin-top:8px" data-a="watchSync">⌚ ثبت خودکار از ساعت</button>` + `<div class="sec"><h3>وضعیت مالی</h3></div>` + moneyBlock(D.pays, false);
   h += `<div class="sec"><h3>رنگ اپ</h3></div><div class="card"><div class="swatches">${THEMES.map(([c, n]) => `<button class="sw ${(ME.theme || '#3B8BFF').toLowerCase() === c.toLowerCase() ? 'on' : ''}" style="background:${c}" data-a="theme" data-c="${c}" aria-label="${n}"></button>`).join('')}</div></div>`;
-  h += `<div class="sec"><h3>تنظیمات</h3></div><div class="card"><div class="nm">تغییر رمز</div><div class="field" style="margin-top:8px"><label>رمز فعلی</label><input class="inp" id="pwOld" dir="ltr" type="password"></div><div class="field" style="margin-top:8px"><label>رمز جدید (حداقل ۸ حرف)</label><input class="inp" id="pwNew" dir="ltr" type="password"></div><button class="btn b-gh wide" style="margin-top:10px" data-a="changePw">${I.lock}تغییر رمز</button></div>`;
+  const sv = getSaved(ME.role);
+  h += `<div class="sec"><h3>نام کاربری و رمز</h3></div><div class="card">
+    <div class="field"><label>نام کاربری (انگلیسی)</label><input class="inp" id="unNew" dir="ltr" autocapitalize="off" autocorrect="off" spellcheck="false" value="${esc(ME.username || '')}"></div>
+    <button class="btn b-gh wide" style="margin-top:10px" data-a="changeUser">${I.edit}ذخیره‌ی نام کاربری</button>
+    <div class="savedpw"><span>رمز تو</span>${sv && sv.p ? `<input class="inp" dir="ltr" type="password" readonly value="${esc(sv.p)}">` : `<small>روی این گوشی ذخیره نشده. رمز روی سرور رمزنگاری شده و هیچ‌کس حتی مربی نمی‌تواند ببیند.${tr ? ' اگر یادت رفت، مربی رمز تازه می‌سازد.' : ''}</small>`}</div>
+    <div class="nm" style="margin-top:14px">تغییر رمز</div>
+    <div class="field" style="margin-top:8px"><label>رمز فعلی</label><input class="inp" id="pwOld" dir="ltr" type="password" autocomplete="current-password" value="${sv && sv.p ? esc(sv.p) : ''}"></div>
+    <div class="field" style="margin-top:8px"><label>رمز جدید (حداقل ۸ حرف)</label><input class="inp" id="pwNew" dir="ltr" type="password" autocomplete="new-password"></div>
+    <button class="btn b-gh wide" style="margin-top:10px" data-a="changePw">${I.lock}تغییر رمز</button></div>`;
+  if (!tr) h += `<button class="btn b-gh wide" style="margin-top:10px" data-a="toChooser">🏠 صفحه‌ی اول (مربی / شاگرد) — بدون خروج</button>`;
   if (!tr) h += `<a class="btn b-gh wide" style="margin-top:10px" href="${API || location.origin}/_/" target="_blank">پنل مدیریت سرور (پشتیبان‌گیری)</a>`;
   h += `<button class="btn b-red wide" style="margin-top:10px" data-a="logout">خروج از حساب</button><p style="text-align:center;margin-top:18px;font-size:12px;color:var(--dim)">سازنده: مهرزاد</p>`;
   return h;
@@ -1151,6 +1178,7 @@ function setRow(s, i) { return `<div class="setr"><div class="no">ست ${fa(i + 
 function viewMe() {
   const p = D.program;
   let h = `<div class="top"><div class="brand">${avi(userView(ME), 44)}<div style="min-width:0"><h1>سلام ${esc((ME.name || '').split(' ')[0])}</h1><p>${D.coach ? 'مربی: ' + esc(D.coach.name) : 'امیری'}</p></div></div></div>`;
+  if (STASH()) h += `<button class="btn b-gh wide" style="margin:0 0 10px" data-a="backCoach">↩️ بازگشت به پنل مربی (${esc(STASH().name || '')})</button>`;
   h += pushCard();
   if (!p) return h + illu('workout', 'برنامه‌ی تمرین', 'منتظر برنامه از مربی', 'lift') + `<div class="empty"><p>به محض اینکه مربی برنامه‌ات را بنویسد، همین‌جا ظاهر می‌شود.</p></div>`;
   if (V.day >= p.days.length) V.day = 0;
@@ -1308,14 +1336,31 @@ async function shareText(text, title) {
   return (await copyText(text)) ? 'copied' : 'manual';
 }
 async function login(u, p) { const j = await api('POST', '/api/collections/users/auth-with-password', { identity: String(u).trim().toLowerCase(), password: p }); const w = V.who || MODE; if (!j.record || (w && j.record.role !== w)) throw new Error(WRONG(w)); setToken(j.token); ME = j.record; await afterLogin(); }
+/* coach: open the first page without logging out (session kept on this device) */
+const STK = 'amiri-coach-stash';
+function STASH() { try { return JSON.parse(sessionStorage.getItem(STK) || 'null'); } catch (e) { return null; } }
+function goChooser() {
+  if (!ME || ME.role !== 'coach') return;
+  try { sessionStorage.setItem(STK, JSON.stringify({ token: TOKEN, name: ME.name || ME.username })); } catch (e) {}
+  closeSheet(); try { RT && RT.close(); } catch (e) {} setToken(''); ME = null; V.who = null; V.view = 'home'; V.boot = 'ok'; render(); window.scrollTo(0, 0);
+}
+async function backToCoach() {
+  const st = STASH(); if (!st) return;
+  try { RT && RT.close(); } catch (e) {}
+  setToken(st.token);
+  try { const j = await api('POST', '/api/collections/users/auth-refresh'); if (!j.record || j.record.role !== 'coach') throw new Error(); setToken(j.token); ME = j.record; }
+  catch (e) { try { sessionStorage.removeItem(STK); } catch (x) {} setToken(''); ME = null; V.who = 'coach'; render(); toast('دوباره با رمز مربی وارد شو.'); return; }
+  try { sessionStorage.removeItem(STK); } catch (e) {}
+  V.who = 'coach'; await afterLogin();
+}
 async function afterLogin() {
   V.who = ME.role; applyTheme(ME.theme); V.boot = 'loading'; render();
   if (ME.role === 'coach') await loadCoach(); else await loadTrainee();
   V.boot = 'ok'; V.view = 'home'; render(); startRealtime();
-  if (pushState() === 'on') savePushSub().catch(() => {});
+  if (pushState() === 'on' && !(STASH() && ME.role !== 'coach')) savePushSub().catch(() => {});
   try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (e) {}
 }
-async function logout() { await dropPushSub(); setToken(''); ME = null; try { RT && RT.close(); } catch (e) {} V.view = 'home'; V.boot = 'ok'; OB = { avatar: null }; render(); }
+async function logout() { if (!STASH()) await dropPushSub(); setToken(''); ME = null; try { RT && RT.close(); } catch (e) {} V.view = 'home'; V.boot = 'ok'; OB = { avatar: null }; render(); }
 async function uploadMe(fields) { const fd = new FormData(); for (const [k, v] of Object.entries(fields)) { if (v instanceof Blob) fd.append(k, v, k + '.jpg'); else if (v !== undefined && v !== null) fd.append(k, v); } ME = await api('PATCH', `/api/collections/users/records/${ME.id}`, fd); }
 
 /* ---------- events ---------- */
@@ -1372,6 +1417,12 @@ document.addEventListener('click', async ev => {
     case 'changePw': { const o = $('#pwOld').value, n = $('#pwNew').value; if (n.length < 8) { toast('رمز جدید حداقل ۸ حرف باشد'); break; }
       await busy(b, async () => { await api('PATCH', `/api/collections/users/records/${ME.id}`, { oldPassword: o, password: n, passwordConfirm: n }); toast('رمز عوض شد'); await login(ME.username, n); if (getSaved(ME.role)) setSaved(ME.role, { u: ME.username, p: n }); }); break; }
     case 'logout': if (await ask('از حساب خارج شوی؟', 'خروج')) { closeSheet(); logout(); } break;
+    case 'changeUser': { const u = $('#unNew').value.trim().toLowerCase(); if (u === ME.username) { toast('همان نام قبلی است'); break; }
+      if (!/^[a-z0-9_.-]{3,40}$/.test(u)) { toast('فقط حروف انگلیسی کوچک، عدد و . _ - ، حداقل ۳ حرف'); break; }
+      await busy(b, async () => { try { ME = await api('PATCH', `/api/collections/users/records/${ME.id}`, { username: u }); } catch (e) { throw new Error('این نام کاربری قبلاً گرفته شده.'); }
+        const sv = getSaved(ME.role); if (sv) setSaved(ME.role, { ...sv, u }); render(true); toast('نام کاربری عوض شد ✓'); }); break; }
+    case 'toChooser': goChooser(); break;
+    case 'backCoach': await busy(b, backToCoach); break;
     case 'close': closeSheet(); break;
     case 'home': go('home'); break;
     case 'templates': go('templates'); break;
