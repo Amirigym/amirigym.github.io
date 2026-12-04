@@ -270,6 +270,46 @@ label{color:#D3D6DB!important}
 .pa .cam svg{width:15px;height:15px}
 .prof .pa{overflow:visible!important}
 .prof .pa>img,.prof .pa>.phav{border-radius:50%;overflow:hidden;width:100%;height:100%}
+
+/* ===== motion v3 ===== */
+@keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+@keyframes sway{0%,100%{transform:rotate(-6deg)}50%{transform:rotate(6deg)}}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.12)}30%{transform:scale(.98)}45%{transform:scale(1.08)}}
+@keyframes steam{0%{opacity:0;transform:translateY(6px) scaleY(.8)}40%{opacity:.85}100%{opacity:0;transform:translateY(-12px) scaleY(1.15)}}
+@keyframes lifty{0%,100%{transform:translateY(3px)}50%{transform:translateY(-6px)}}
+@keyframes spinc{0%{transform:rotateY(0)}100%{transform:rotateY(360deg)}}
+@keyframes grad{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+@keyframes shine{0%{transform:translateX(120%)}100%{transform:translateX(-220%)}}
+@keyframes navp{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes cardin{from{opacity:0;transform:translateX(-18px) scale(.97)}to{opacity:1;transform:none}}
+.illu{position:relative;overflow:hidden;background:linear-gradient(120deg,var(--ordk),var(--card),var(--ordk));background-size:240% 240%;animation:grad 9s ease infinite}
+.illu::after{content:"";position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.06),transparent);animation:shine 5.5s ease-in-out infinite}
+.illu .pic{animation:floaty 3.2s ease-in-out infinite}
+.illu .pic .steam{animation:steam 2.4s ease-in infinite;transform-origin:center bottom}
+.illu .pic .steam.s2{animation-delay:.8s}.illu .pic .steam.s3{animation-delay:1.6s}
+.illu .pic .pill{animation:sway 2.6s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.illu .pic .heart{animation:beat 1.3s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+.illu .pic .bell{animation:lifty 1.8s ease-in-out infinite}
+.illu .pic .coin{animation:spinc 3s linear infinite;transform-box:fill-box;transform-origin:center}
+.hero{background:linear-gradient(120deg,var(--card),var(--ordk),var(--card));background-size:240% 240%;animation:grad 10s ease infinite}
+.prof .cv:not(.empty){animation:none}
+.prof .cv.empty,.prof .cv:not([style*="url"]){background-size:240% 240%}
+.nav button.on svg{animation:navp 2.2s ease-in-out infinite}
+.btn,.ib,.row,.ex,.tcard,.day,.tab,.chip,.stat,.cell,.illu,.hero,.bigin,.mcard{transition:transform .14s ease,box-shadow .2s ease,background-color .2s}
+.btn:active,.ib:active,.row:active,.ex:active,.tcard:active,.day:active,.tab:active,.chip:active,.stat:active,.cell:active,.illu:active,.hero:active,.bigin:active,.mcard:active{transform:scale(.955)}
+.mcard{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:13px;margin-bottom:9px;animation:cardin .5s cubic-bezier(.2,.8,.2,1) both}
+.mcard .mi{flex:none;width:46px;height:46px;border-radius:14px;background:var(--ordk);display:grid;place-items:center;font-size:24px;animation:floaty 3s ease-in-out infinite}
+.mcard:nth-child(2n) .mi{animation-delay:.6s}.mcard:nth-child(3n) .mi{animation-delay:1.2s}
+.mcard b{display:block;font-size:15px;font-weight:800;color:var(--or2);margin-bottom:2px}
+.mcard p{margin:0;font-size:14.5px;line-height:1.95;white-space:pre-wrap}
+.stat b,.money b{display:inline-block}
+.ring circle.fg{transition:stroke-dashoffset 1.1s cubic-bezier(.2,.8,.2,1)!important}
+.hbar i{transform-origin:bottom;animation:barup .7s cubic-bezier(.2,.8,.2,1) both}
+@keyframes barup{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.ex .th img{transition:transform .35s ease}.ex:active .th img{transform:scale(1.12)}
+.avi img,.pa img{animation:pgin .5s ease both}
+.bub{animation:pgin .35s ease both}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}}
 </style>
 </head>
 <body>
@@ -531,18 +571,32 @@ async function busy(btn, fn) { if (btn) { if (btn._busy) return; btn._busy = 1; 
 const badge = n => n ? `<span class="badge">${fa(n)}</span>` : '';
 const PERSON = '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="8.5" r="4.5"/><path d="M3 21.5c0-4.7 4-7.5 9-7.5s9 2.8 9 7.5z"/></svg>';
 const avi = (u, s = 40) => `<span class="avi" style="width:${s}px;height:${s}px">${u && u.avatar ? `<img src="${u.avatar}" alt="">` : `<span class="phav">${PERSON}</span>`}</span>`;
-function animTap(el) { const a = el.dataset.anim; if (!a) return; const t = el.querySelector('.pic') || el.querySelector('svg') || el; t.classList.remove('go-' + a); void t.offsetWidth; t.classList.add('go-' + a); }
+function animTap(el) { const a = el.dataset.anim; if (!a) return; const t = el.querySelector('.pic') || el.querySelector('svg') || el; t.classList.remove('go-' + a); void t.offsetWidth; t.classList.add('go-' + a); t.addEventListener('animationend', function f(ev) { if (ev.animationName === { lift: 'lift', bounce: 'bounce', shake: 'shake', wob: 'wob', pulse: 'pulse' }[a]) { t.classList.remove('go-' + a); t.removeEventListener('animationend', f); } }); }
 document.addEventListener('click', e => { const el = e.target.closest('[data-anim]'); if (el) animTap(el); }, true);
 
 /* ---------- illustrations (still until tapped) ---------- */
 const ILL = {
-  workout: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><rect x="18" y="44" width="64" height="12" rx="6" fill="var(--or2)"/><rect x="12" y="30" width="12" height="40" rx="5" fill="var(--or)"/><rect x="76" y="30" width="12" height="40" rx="5" fill="var(--or)"/><rect x="4" y="38" width="9" height="24" rx="4" fill="var(--or)"/><rect x="87" y="38" width="9" height="24" rx="4" fill="var(--or)"/></svg>`,
-  diet: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><ellipse cx="50" cy="66" rx="34" ry="10" fill="#E8EAED"/><path d="M18 60h64a32 22 0 0 1-64 0z" fill="#fff"/><circle cx="40" cy="50" r="9" fill="#EF4444"/><circle cx="56" cy="47" r="8" fill="#22C55E"/><circle cx="64" cy="56" r="7" fill="#EAB308"/><path d="M46 30c0-8 8-10 8-10" stroke="#22C55E" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="46" cy="36" r="8" fill="var(--or)"/></svg>`,
-  supp: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><rect x="30" y="30" width="34" height="50" rx="8" fill="#fff"/><rect x="27" y="20" width="40" height="14" rx="5" fill="var(--or)"/><rect x="36" y="46" width="22" height="16" rx="3" fill="var(--or2)"/><g transform="rotate(-35 72 70)"><rect x="60" y="64" width="26" height="12" rx="6" fill="#EF4444"/><rect x="73" y="64" width="13" height="12" rx="6" fill="#fff"/></g></svg>`,
-  health: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><path d="M50 78 22 52a16 16 0 0 1 28-22 16 16 0 0 1 28 22z" fill="#EF4444"/><path d="M20 52h18l6-12 8 22 6-10h22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
-  money: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><rect x="18" y="32" width="64" height="40" rx="8" fill="var(--or)"/><circle cx="50" cy="52" r="10" fill="var(--ordk)"/><rect x="18" y="40" width="64" height="7" fill="var(--or2)"/></svg>`,
+  workout: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><g class="bell"><rect x="18" y="44" width="64" height="12" rx="6" fill="var(--or2)"/><rect x="12" y="30" width="12" height="40" rx="5" fill="var(--or)"/><rect x="76" y="30" width="12" height="40" rx="5" fill="var(--or)"/><rect x="4" y="38" width="9" height="24" rx="4" fill="var(--or)"/><rect x="87" y="38" width="9" height="24" rx="4" fill="var(--or)"/></g></svg>`,
+  diet: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><path class="steam" d="M38 34c-4-5 4-8 0-13" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/><path class="steam s2" d="M50 32c-4-5 4-8 0-13" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/><path class="steam s3" d="M62 34c-4-5 4-8 0-13" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/><ellipse cx="50" cy="70" rx="34" ry="9" fill="#E8EAED"/><path d="M18 52h64a32 24 0 0 1-64 0z" fill="#fff"/><circle cx="38" cy="50" r="8" fill="#EF4444"/><circle cx="52" cy="47" r="8" fill="#22C55E"/><circle cx="64" cy="51" r="7" fill="#EAB308"/></svg>`,
+  supp: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><rect x="26" y="34" width="32" height="46" rx="8" fill="#fff"/><rect x="23" y="24" width="38" height="13" rx="5" fill="var(--or)"/><rect x="31" y="48" width="22" height="15" rx="3" fill="var(--or2)"/><g class="pill"><rect x="58" y="56" width="28" height="13" rx="6.5" fill="#EF4444"/><rect x="72" y="56" width="14" height="13" rx="6.5" fill="#fff"/></g><circle class="pill" cx="70" cy="40" r="6" fill="var(--or2)"/></svg>`,
+  health: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><path class="heart" d="M50 78 22 52a16 16 0 0 1 28-22 16 16 0 0 1 28 22z" fill="#EF4444"/><path d="M20 52h18l6-12 8 22 6-10h22" stroke="#fff" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  money: `<svg class="pic" viewBox="0 0 100 100"><circle cx="50" cy="50" r="46" fill="var(--ordk)"/><rect x="16" y="38" width="62" height="38" rx="8" fill="var(--or)"/><rect x="16" y="46" width="62" height="7" fill="var(--or2)"/><circle class="coin" cx="72" cy="34" r="13" fill="#EAB308"/><text x="72" y="39" font-size="13" text-anchor="middle" fill="#7A5A00" font-weight="900">$</text></svg>`,
 };
 const illu = (k, title, sub, anim) => `<div class="illu" data-anim="${anim}">${ILL[k]}<div><h2>${title}</h2><p>${sub}</p></div></div>`;
+
+
+const MEAL_IC = [[/صبحانه/, '🍳'], [/ناهار|نهار/, '🍛'], [/شام/, '🥗'], [/میان|اسنک/, '🍎'], [/قبل.*تمرین|پیش.*تمرین/, '⚡'], [/بعد.*تمرین|پس.*تمرین/, '🥤'], [/آب/, '💧'], [/کراتین|پروتئین|وی|گینر|bcaa|آمینو/i, '🥤'], [/ویتامین|امگا|مولتی|زینک|منیزیم|کلسیم|آهن|d3/i, '💊'], [/قرص|دارو|کپسول|شربت|آمپول/, '💊']];
+function planCards(text, kind) {
+  const lines = String(text || '').split(/\n+/).map(s => s.trim()).filter(Boolean);
+  return lines.map((ln, i) => { const m = ln.match(/^([^:：]{1,40})[:：]\s*(.*)$/); const title = m ? m[1].trim() : ''; const body = m ? m[2] : ln;
+    const ic = (MEAL_IC.find(([r]) => r.test(ln)) || [0, kind === 'diet' ? '🍽️' : '💊'])[1];
+    return `<div class="mcard" style="animation-delay:${i * 70}ms" data-anim="bounce"><span class="mi pic">${ic}</span><div style="min-width:0;flex:1">${title ? `<b>${esc(title)}</b>` : ''}<p>${esc(body)}</p></div></div>`; }).join('');
+}
+/* count-up numbers */
+function countUp(root) {
+  (root || document).querySelectorAll('[data-count]').forEach(el => { const to = +el.dataset.count || 0; const fmt = el.dataset.fmt; const t0 = performance.now(); const dur = 900;
+    const step = now => { const k = Math.min(1, (now - t0) / dur); const e = 1 - Math.pow(1 - k, 3); const v = Math.round(to * e); el.textContent = fmt === 'money' ? money(v) : fa(v); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); });
+}
 
 /* ---------- nav ---------- */
 const NI = {
@@ -599,6 +653,8 @@ function render(soft) {
   else html = V.view === 'diet' ? viewPlan('diet') : V.view === 'supp' ? viewPlan('supp') : V.view === 'profile' ? viewProfile() : viewMe();
   if (!soft) { app.classList.remove('pg'); void app.offsetWidth; app.classList.add('pg'); }
   app.innerHTML = html; renderNav();
+  requestAnimationFrame(() => { app.querySelectorAll('circle[data-off]').forEach(c => c.setAttribute('stroke-dashoffset', c.dataset.off)); });
+  if (!soft) countUp(app); else app.querySelectorAll('[data-count]').forEach(el => { el.textContent = el.dataset.fmt === 'money' ? money(+el.dataset.count) : fa(+el.dataset.count); });
 }
 
 function viewLogin() {
@@ -635,7 +691,7 @@ function profHeader(u, sub, editable) {
     <div class="pa" ${editable ? 'data-a="pickAvatar"' : ''}>${u.avatar ? `<img src="${u.avatar}" alt="">` : `<span class="phav">${PERSON}</span>`}${editable ? `<span class="cam">${I.cam}</span>` : ''}</div>
     <div class="pn"><h2>${esc(u.name || '')}</h2><p>${sub}</p></div></div>`;
 }
-function bodyStats(u) { return `<div class="g4" style="grid-template-columns:repeat(3,1fr)"><div class="cell"><b>${fa(u.age || '–')}</b><span>سن</span></div><div class="cell"><b>${fa(u.height || '–')}</b><span>قد</span></div><div class="cell"><b>${fa(u.weight || '–')}</b><span>وزن</span></div></div>`; }
+function bodyStats(u) { const c = v => +v ? `data-count="${+v}"` : ''; return `<div class="g4" style="grid-template-columns:repeat(3,1fr)"><div class="cell" data-anim="pulse"><b class="pic" ${c(u.age)}>${fa(u.age || '–')}</b><span>سن</span></div><div class="cell" data-anim="pulse"><b class="pic" ${c(u.height)}>${fa(u.height || '–')}</b><span>قد</span></div><div class="cell" data-anim="pulse"><b class="pic" ${c(u.weight)}>${fa(u.weight || '–')}</b><span>وزن</span></div></div>`; }
 function viewProfile() {
   const u = userView(ME); const tr = ME.role === 'trainee';
   let h = profHeader(u, (tr ? 'شاگرد' : 'مربی') + ' · <span dir="ltr">' + esc(ME.username) + '</span>', true);
@@ -661,7 +717,7 @@ function healthBlock(list, editable) {
 }
 function moneyBlock(list, coach) {
   const fee = (list || []).filter(x => x.kind === 'fee').reduce((s, x) => s + (+x.amount || 0), 0), paid = (list || []).filter(x => x.kind === 'paid').reduce((s, x) => s + (+x.amount || 0), 0);
-  let h = `<div class="money"><div class="cell"><b style="font-size:13px">${money(fee)}</b><span>شهریه</span></div><div class="cell"><b style="font-size:13px">${money(paid)}</b><span>پرداخت‌شده</span></div><div class="cell"><b style="font-size:13px;color:${fee - paid > 0 ? 'var(--red)' : 'var(--or)'}">${money(Math.max(0, fee - paid))}</b><span>${fee - paid > 0 ? 'مانده' : 'تسویه ✓'}</span></div></div>`;
+  let h = `<div class="money"><div class="cell"><b style="font-size:13px" data-count="${fee}" data-fmt="money">${money(fee)}</b><span>شهریه</span></div><div class="cell"><b style="font-size:13px" data-count="${paid}" data-fmt="money">${money(paid)}</b><span>پرداخت‌شده</span></div><div class="cell"><b style="font-size:13px;color:${fee - paid > 0 ? 'var(--red)' : 'var(--or)'}" data-count="${Math.max(0, fee - paid)}" data-fmt="money">${money(Math.max(0, fee - paid))}</b><span>${fee - paid > 0 ? 'مانده' : 'تسویه ✓'}</span></div></div>`;
   const L = (list || []).slice().sort((a, b) => a.d < b.d ? 1 : -1);
   h += `<div class="card">${L.length ? L.map(x => `<div class="hr" ${coach ? `data-a="delPay" data-id="${x.id}" style="cursor:pointer"` : ''}><span>${x.kind === 'fee' ? '🧾 شهریه' : '✅ پرداخت'}${x.note ? ' · ' + esc(x.note) : ''}<br><span class="sub">${x.d ? faDate(x.d) : ''}</span></span><span style="font-weight:800">${money(x.amount)}</span></div>`).join('') : `<p class="note" style="margin:0;text-align:center">موردی ثبت نشده.</p>`}</div>`;
   if (coach) h += `<div style="display:flex;gap:8px;margin-top:10px"><button class="btn b-gh" style="flex:1" data-a="addPay" data-k="fee">+ شهریه</button><button class="btn b-or" style="flex:1" data-a="addPay" data-k="paid">+ پرداخت</button></div><p class="note" style="margin:8px 0 0">برای حذف، روی هر مورد بزن.</p>`;
@@ -672,12 +728,12 @@ function moneyBlock(list, coach) {
 function viewCoachHome() {
   const ts = D.trainees; const active = ts.filter(t => weekDone(t.program, t.logs).n > 0).length; const unreadAll = Object.values(D.unread).reduce((a, b) => a + b, 0);
   let h = `<div class="top"><div class="brand">${avi(userView(ME), 44)}<div style="min-width:0"><h1>سلام، ${esc(ME.name || 'مربی')}</h1><p>پنل مربی</p></div></div></div>`;
-  h += `<div class="stats"><div class="stat"><b>${fa(ts.length)}</b><span>شاگرد</span></div><div class="stat"><b>${fa(active)}</b><span>فعال این هفته</span></div><div class="stat"><b class="o">${fa(unreadAll)}</b><span>پیام تازه</span></div></div>`;
+  h += `<div class="stats"><div class="stat" data-anim="pulse"><b class="pic" data-count="${ts.length}">${fa(ts.length)}</b><span>شاگرد</span></div><div class="stat" data-anim="pulse"><b class="pic" data-count="${active}">${fa(active)}</b><span>فعال این هفته</span></div><div class="stat" data-anim="pulse"><b class="o pic" data-count="${unreadAll}">${fa(unreadAll)}</b><span>پیام تازه</span></div></div>`;
   h += `<div class="sec"><h3>شاگردها</h3></div>`;
   if (!ts.length) h += `<div class="empty"><h3>اولین شاگردت را اضافه کن</h3><p>برای هر شاگرد یک حساب می‌سازی و نام کاربری و رمزش را یک بار برایش می‌فرستی. بعد از آن همه‌چیز داخل اپ است.</p><button class="btn b-or" data-a="newTrainee">${I.plus}شاگرد جدید</button></div>`;
   else {
     h += `<div class="tgrid">${ts.map(t => { const w = weekDone(t.program, t.logs); const on = w.n > 0; const last = lastDay(t.logs);
-      return `<button class="tcard" data-a="openT" data-id="${t.id}">${avi(t, 46)}<div class="nm" style="margin-top:6px">${esc(t.name)}${badge(D.unread[t.id])}</div>
+      return `<button class="tcard" data-a="openT" data-id="${t.id}" data-anim="bounce">${avi(t, 46)}<div class="nm" style="margin-top:6px">${esc(t.name)}${badge(D.unread[t.id])}</div>
         <div class="meta">${t.program ? esc(t.program.title) : 'هنوز برنامه ندارد'}</div><div class="meta">${last ? 'آخرین تمرین: <b>' + faDate(last) + '</b>' : 'هنوز تمرینی ثبت نکرده'}</div>
         <div class="bar"><i class="${on ? '' : 'g'}" style="width:${w.total ? Math.min(100, Math.round(w.n / w.total * 100)) : 0}%"></i></div><div class="meta">${fa(w.n)} از ${fa(w.total)} روز این هفته</div></button>`; }).join('')}</div>`;
     h += `<button class="btn b-or wide" style="margin-top:12px" data-a="newTrainee">${I.plus}شاگرد جدید</button>`;
@@ -717,7 +773,7 @@ function viewTrainee() {
   } else if (V.ttab === 'diet' || V.ttab === 'supp') {
     const k = V.ttab, P = t.plans[k];
     h += illu(k, k === 'diet' ? 'برنامه‌ی غذایی' : 'مکمل و دارو', k === 'diet' ? 'وعده‌ها و نکته‌های تغذیه' : 'مکمل‌ها، داروها و زمان مصرف', k === 'diet' ? 'bounce' : 'shake');
-    h += `<div class="card">${P && P.text ? `<div class="doc">${esc(P.text)}</div><div class="sub" style="margin-top:8px">آخرین تغییر: ${faDate(P.updated.slice(0, 10))}</div>` : `<p class="note" style="margin:0;text-align:center">هنوز چیزی نوشته نشده.</p>`}</div><button class="btn b-or wide" style="margin-top:10px" data-a="editPlan" data-k="${k}">${I.edit}${P && P.text ? 'ویرایش' : 'نوشتن'}</button>`;
+    h += `${P && P.text ? planCards(P.text, k) + `<div class="sub" style="margin:4px 4px 0">آخرین تغییر: ${faDate(P.updated.slice(0, 10))}</div>` : `<div class="card"><p class="note" style="margin:0;text-align:center">هنوز چیزی نوشته نشده.</p></div>`}<button class="btn b-or wide" style="margin-top:10px" data-a="editPlan" data-k="${k}">${I.edit}${P && P.text ? 'ویرایش' : 'نوشتن'}</button>`;
   } else if (V.ttab === 'health') h += illu('health', 'ضربان قلب و قدم', 'فقط تو و خود شاگرد می‌بینید', 'pulse') + healthBlock(t.health, false);
   else if (V.ttab === 'money') h += illu('money', 'وضعیت مالی', 'فقط تو و خود شاگرد می‌بینید', 'wob') + moneyBlock(t.pays, true);
   return h;
@@ -776,14 +832,14 @@ function viewMe() {
   const day = p.days[V.day]; const t = today();
   const n = day.exercises.filter(e => D.logs.some(l => l.ex === e.id && l.d === t)).length; const pct = day.exercises.length ? Math.round(n / day.exercises.length * 100) : 0; const C = 2 * Math.PI * 32;
   h += `<div class="hero" data-anim="lift"><div class="grow"><div class="lb">برنامه‌ی تمرین</div><h2>${esc(p.title)}</h2><div class="s">${fa(n)} از ${fa(day.exercises.length)} حرکت امروز</div></div>
-    <div class="ring pic"><svg width="78" height="78"><circle cx="39" cy="39" r="32" stroke="#33373D" stroke-width="8" fill="none"/><circle class="fg" cx="39" cy="39" r="32" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - pct / 100)}" style="transition:stroke-dashoffset .5s"/></svg><b>${fa(pct)}٪</b></div></div>`;
+    <div class="ring pic"><svg width="78" height="78"><circle cx="39" cy="39" r="32" stroke="#33373D" stroke-width="8" fill="none"/><circle class="fg" cx="39" cy="39" r="32" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${C * (1 - pct / 100)}"/></svg><b>${fa(pct)}٪</b></div></div>`;
   h += dayTabs(p) + exList(day, D.logs, true) + `<p class="note" style="text-align:center;margin-top:12px">هر چه ثبت کنی، خودکار برای مربی ذخیره می‌شود ✓</p>`;
   return h;
 }
 function viewPlan(k) {
   const P = D.plans[k];
   return illu(k, k === 'diet' ? 'برنامه‌ی غذایی' : 'مکمل و دارو', k === 'diet' ? 'از طرف مربی' : 'مکمل‌ها، داروها و زمان مصرف', k === 'diet' ? 'bounce' : 'shake')
-    + `<div class="card">${P && P.text ? `<div class="doc">${esc(P.text)}</div><div class="sub" style="margin-top:10px">آخرین تغییر: ${faDate(P.updated.slice(0, 10))}</div>` : `<p class="note" style="margin:0;text-align:center">مربی هنوز چیزی ننوشته.</p>`}</div>`;
+    + (P && P.text ? planCards(P.text, k) + `<div class="sub" style="margin:4px 4px 0">آخرین تغییر: ${faDate(P.updated.slice(0, 10))}</div>` : `<div class="card"><p class="note" style="margin:0;text-align:center">مربی هنوز چیزی ننوشته.</p></div>`);
 }
 
 /* ---- chat ---- */
