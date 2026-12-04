@@ -600,7 +600,8 @@ function mediaOf(ex) {
 }
 
 /* ---------- server API ---------- */
-const API = /(^|\.)liara\.run$|^localhost$|^127\.0\.0\.1$/.test(location.hostname) ? '' : 'https://amirgym.liara.run';
+// the app is served by its own server on any domain (amirgym.liara.run, a .ir domain, …); only the old github.io copy talks to Liara
+const API = /(^|\.)github\.io$/.test(location.hostname) ? 'https://amirgym.liara.run' : '';
 const MODE = /\/coach(\/|\/index\.html)?$/.test(location.pathname) ? 'coach' : '';
 const APP_URL = API ? API + '/' : (location.origin + location.pathname.replace(/index\.html$/, '').replace(/coach\/?$/, ''));
 const TK = 'amiri-auth';
